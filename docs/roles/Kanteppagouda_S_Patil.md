@@ -1,0 +1,11 @@
+# Kanteppagouda S Patil (2BA23CS042)
+
+**Assigned Role:** Database, Alerts, Testing & Integration Support  
+**GitHub Branch:** `Kanteppagouda-S-Patil`  
+**Project:** WatchNet: Intelligent Video Surveillance and Threat Detection System (2026–2027)  
+
+---
+
+## Chronological Engineering & Diary Log
+
+- **2026-07-21 (Phase 1: Initial Planning and Project Selection):** Looked at what structured records an automated surveillance log needs--such as detection category, timestamp, severity, confidence, and saved snapshot path--so later testing can verify alerts cleanly.
