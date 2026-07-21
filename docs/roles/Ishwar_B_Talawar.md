@@ -1,0 +1,11 @@
+# Ishwar Bhimappa Talawar (2BA23CS041)
+
+**Assigned Role:** Backend Integration, API Development & System Support  
+**GitHub Branch:** `Ishwar-B-Talawar`  
+**Project:** WatchNet: Intelligent Video Surveillance and Threat Detection System (2026–2027)  
+
+---
+
+## Chronological Engineering & Diary Log
+
+- **2026-07-21 (Phase 1: Initial Planning and Project Selection):** Discussed final-year major project domains with the team and evaluated whether local web-server video processing fits better than hardware-heavy IoT sensor kits.
