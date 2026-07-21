@@ -1,0 +1,62 @@
+# WatchNet — .gitignore
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+venv/
+backend/venv/
+.venv/
+env/
+*.egg-info/
+dist/
+build/
+*.so
+
+# Environment / secrets (never commit live credentials)
+.env
+*.env
+
+# Runtime Data & Databases (preserve directory markers & static test_clips/)
+data/uploads/*
+data/evidence/*
+data/thumbnails/*
+data/watchnet.db
+data/watchnet.db-*
+data/backups/
+data/benchmarks/
+data/datasets/
+data/*.backup*
+!data/.gitkeep
+!data/uploads/.gitkeep
+!data/evidence/.gitkeep
+!data/thumbnails/.gitkeep
+!data/test_clips/
+!data/test_clips/**
+
+# Runtime framework caches & release archives
+Ultralytics/
+watchnet-team-release.zip
+
+# Node.js / Vite build output
+node_modules/
+frontend/dist/
+frontend/.vite/
+
+# OS & IDE
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/settings.json
+.idea/
+*.swp
+*.swo
+
+# Logs & Test artifacts
+*.log
+logs/
+.pytest_cache/
+htmlcov/
+.coverage
