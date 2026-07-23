@@ -1,0 +1,8 @@
+# SQLite WAL Schema, Critical SMS Alerts & Verification Matrix
+
+Technical specifications maintained under `Kanteppagouda-S-Patil`.
+
+### 2026-07-23 — Phase 1 Milestone
+
+Listed basic testing conditions an indoor system faces--such as fluorescent lighting, ceilin fans, and people walking quickly--that typically break simple pixel-difference motion alarms.
+
