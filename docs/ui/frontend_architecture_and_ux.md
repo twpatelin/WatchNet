@@ -1,0 +1,8 @@
+# React 19 UI/UX Wireframes, Component Architecture & Theme Specs
+
+Technical specifications maintained under `Mallikarjun-Laxman-Ilager`.
+
+### 2026-07-23 — Phase 1 Milestone
+
+Reviewed the draft problem statement from an operator workflow angle and mapped how a guard moves from noticing an alarm badge to opening the saved frame and event time.
+
