@@ -9,3 +9,4 @@
 ## Chronological Engineering & Diary Log
 
 - **2026-07-21 (Phase 1: Initial Planning and Project Selection):** Discussed final-year major project domains with the team and evaluated whether local web-server video processing fits better than hardware-heavy IoT sensor kits.
+- **2026-07-25 (Phase 1: Initial Planning and Project Selection management):** Checked how object-based hazards and human-posture events translate into separate backend analysis steps and API status responses.
