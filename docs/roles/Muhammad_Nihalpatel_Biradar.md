@@ -9,3 +9,4 @@
 ## Chronological Engineering & Diary Log
 
 - **2026-07-21 (Phase 1: Initial Planning and Project Selection):** Reviewed common safety blind spots in campus CCTV setups and listed visual hazards like restricted-area entry, sudden falls, and active fire that automated computer vision can help flag.
+- **2026-07-25 (Phase 1: Initial Planning and Project Selection management):** Coordinated with teammates to draft our first measurable project objectives covering video ingestion, object/threat recognition, local alerting, evidence storage, and live monitoring.
