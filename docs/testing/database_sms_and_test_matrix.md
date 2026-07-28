@@ -6,3 +6,7 @@ Technical specifications maintained under `Kanteppagouda-S-Patil`.
 
 Listed basic testing conditions an indoor system faces--such as fluorescent lighting, ceilin fans, and people walking quickly--that typically break simple pixel-difference motion alarms.
 
+### 2026-07-28 — Phase 1 Milestone
+
+Wrote down early storage and evaluation notes showing why capturing pre-event frames or short clips helps audit alerts
+
