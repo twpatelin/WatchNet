@@ -6,3 +6,7 @@ Technical specifications maintained under `Mallikarjun-Laxman-Ilager`.
 
 Reviewed the draft problem statement from an operator workflow angle and mapped how a guard moves from noticing an alarm badge to opening the saved frame and event time.
 
+### 2026-07-28 — Phase 1 Milestone
+
+better than one single still image. Created an initial component diagram sketch showing login screen, dashboard KPI cards, live camera grid, and alert log modal.
+
