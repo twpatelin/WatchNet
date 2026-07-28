@@ -6,3 +6,7 @@ Technical specifications maintained under `Ishwar-B-Talawar`.
 
 Helped draft the initial problem statement focusing on delayed threat response and operator fatigue in traditional multi-screen CCTV monitoring rooms.
 
+### 2026-07-28 — Phase 1 Milestone
+
+Looked at HTTP MJPEG versus RTSP camera streams mentioned in surveillance setups and noted common timeout issues when wireless phones enter sleep mode.
+
