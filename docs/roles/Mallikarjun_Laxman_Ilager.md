@@ -10,3 +10,4 @@
 
 - **2026-07-21 (Phase 1: Initial Planning and Project Selection):** Explored existing CCTV monitoring screens and sketched a rough layout of operator views needed on a web dashboard, including live camera tiles and an incident history list.
 - **2026-07-25 (Phase 1: Initial Planning and Project Selection management):** Listed UI elements needed to match the objectives: start/sto monitoring buttons per feed, live confidence overlays, and a modal to inspect captured evidence.
+- **2026-07-30 (Phase 1: Initial Planning and Project Selection):** Checked how operators prefer seeing clear threat badges (such as Fall Detected, Fire Hazard, or Zone Intrusion) rather than raw technical similarity numbers.
