@@ -10,3 +10,4 @@
 
 - **2026-07-21 (Phase 1: Initial Planning and Project Selection):** Discussed final-year major project domains with the team and evaluated whether local web-server video processing fits better than hardware-heavy IoT sensor kits.
 - **2026-07-25 (Phase 1: Initial Planning and Project Selection management):** Checked how object-based hazards and human-posture events translate into separate backend analysis steps and API status responses.
+- **2026-07-30 (Phase 1: Initial Planning and Project Selection):** Looked at runtime memory and startup costs of pairing multiple AI models inside one Python backend when running on an 8 GB to 16 GB RAM laptop.
