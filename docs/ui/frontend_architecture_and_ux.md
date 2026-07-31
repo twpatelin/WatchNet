@@ -10,3 +10,7 @@ Reviewed the draft problem statement from an operator workflow angle and mapped 
 
 better than one single still image. Created an initial component diagram sketch showing login screen, dashboard KPI cards, live camera grid, and alert log modal.
 
+### 2026-07-31 — Phase 1 Milestone
+
+Grouped the proposed UI workflow into clear functional areas for the synopsis document: Login & Roles, Overview KPIs, Live Camera View, and Incident Log.
+
