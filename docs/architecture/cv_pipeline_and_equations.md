@@ -10,3 +10,7 @@ Studied real-world surveillance terminology distinguishing general anomaly detec
 
 Reviewed the 2023 deep-learning video surveillance survey with the team to organize our initial literature notes around preprocessing, detection, tracking, and alerts.
 
+### 2026-07-31 — Phase 1 Milestone
+
+Summarized July planning discussions for our synopsis draft and noted open questions to verify during August literature study--especially CPU optimization and threat accuracy.
+
