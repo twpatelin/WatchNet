@@ -10,3 +10,7 @@ Helped draft the initial problem statement focusing on delayed threat response a
 
 Looked at HTTP MJPEG versus RTSP camera streams mentioned in surveillance setups and noted common timeout issues when wireless phones enter sleep mode.
 
+### 2026-07-31 — Phase 1 Milestone
+
+Listed preliminary technology candidates--Python, OpenCV, YOLO, FastAPI, SQLite, and React--alongside basic local hardware assumptions for our synopsis.
+
