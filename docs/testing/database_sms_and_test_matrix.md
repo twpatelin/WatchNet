@@ -10,3 +10,7 @@ Listed basic testing conditions an indoor system faces--such as fluorescent ligh
 
 Wrote down early storage and evaluation notes showing why capturing pre-event frames or short clips helps audit alerts
 
+### 2026-07-31 — Phase 1 Milestone
+
+Built an early list of failure cases to watch for in future testing: low indoor lighting, crowded hallways, orange clothing, and temporary Wi-Fi camera drops.
+
