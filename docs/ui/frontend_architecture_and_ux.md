@@ -14,3 +14,7 @@ better than one single still image. Created an initial component diagram sketch 
 
 Grouped the proposed UI workflow into clear functional areas for the synopsis document: Login & Roles, Overview KPIs, Live Camera View, and Incident Log.
 
+### 2026-08-06 — Phase 1 Milestone
+
+Mapped out empty states, offline camera placeholders, and loading spinners needed for an intuitive operator dashboard.
+
