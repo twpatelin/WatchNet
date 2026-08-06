@@ -14,3 +14,7 @@ Wrote down early storage and evaluation notes showing why capturing pre-event fr
 
 Built an early list of failure cases to watch for in future testing: low indoor lighting, crowded hallways, orange clothing, and temporary Wi-Fi camera drops.
 
+### 2026-08-06 — Phase 1 Milestone
+
+Designed early requirements for an incident audit trail so administrator actions (logins, zone changes, clip deletions) stay logged.
+
