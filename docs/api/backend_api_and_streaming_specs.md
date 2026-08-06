@@ -14,3 +14,7 @@ Looked at HTTP MJPEG versus RTSP camera streams mentioned in surveillance setups
 
 Listed preliminary technology candidates--Python, OpenCV, YOLO, FastAPI, SQLite, and React--alongside basic local hardware assumptions for our synopsis.
 
+### 2026-08-06 — Phase 1 Milestone
+
+Checked frame-rate versus latency trade-offs for live HTTP MJPEG feeds compared to running frame extraction on pre-recorded files.
+
