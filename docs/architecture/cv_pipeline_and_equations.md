@@ -14,3 +14,7 @@ Reviewed the 2023 deep-learning video surveillance survey with the team to organ
 
 Summarized July planning discussions for our synopsis draft and noted open questions to verify during August literature study--especially CPU optimization and threat accuracy.
 
+### 2026-08-06 — Phase 1 Milestone
+
+Discussed feasibility of monitoring multiple rooms at once versus dedicating entrance cameras solely to person presence and corridor cameras to critical hazards.
+
