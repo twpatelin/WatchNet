@@ -1,0 +1,20 @@
+# Backend API, Stream Acquisition & Deployment Specs
+
+Technical specifications maintained under `Ishwar-B-Talawar`.
+
+### 2026-07-23 — Phase 1 Milestone
+
+Helped draft the initial problem statement focusing on delayed threat response and operator fatigue in traditional multi-screen CCTV monitoring rooms.
+
+### 2026-07-28 — Phase 1 Milestone
+
+Looked at HTTP MJPEG versus RTSP camera streams mentioned in surveillance setups and noted common timeout issues when wireless phones enter sleep mode.
+
+### 2026-07-31 — Phase 1 Milestone
+
+Listed preliminary technology candidates--Python, OpenCV, YOLO, FastAPI, SQLite, and React--alongside basic local hardware assumptions for our synopsis.
+
+### 2026-08-06 — Phase 1 Milestone
+
+Checked frame-rate versus latency trade-offs for live HTTP MJPEG feeds compared to running frame extraction on pre-recorded files.
+
