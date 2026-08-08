@@ -1,0 +1,20 @@
+# SQLite WAL Schema, Critical SMS Alerts & Verification Matrix
+
+Technical specifications maintained under `Kanteppagouda-S-Patil`.
+
+### 2026-07-23 — Phase 1 Milestone
+
+Listed basic testing conditions an indoor system faces--such as fluorescent lighting, ceilin fans, and people walking quickly--that typically break simple pixel-difference motion alarms.
+
+### 2026-07-28 — Phase 1 Milestone
+
+Wrote down early storage and evaluation notes showing why capturing pre-event frames or short clips helps audit alerts
+
+### 2026-07-31 — Phase 1 Milestone
+
+Built an early list of failure cases to watch for in future testing: low indoor lighting, crowded hallways, orange clothing, and temporary Wi-Fi camera drops.
+
+### 2026-08-06 — Phase 1 Milestone
+
+Designed early requirements for an incident audit trail so administrator actions (logins, zone changes, clip deletions) stay logged.
+
