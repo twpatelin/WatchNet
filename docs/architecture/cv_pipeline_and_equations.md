@@ -1,0 +1,20 @@
+# Computer Vision Pipeline & Detection Equations
+
+Technical specifications maintained under `Muhammad-Nihalpatel-Biradar`.
+
+### 2026-07-23 — Phase 1 Milestone
+
+Studied real-world surveillance terminology distinguishing general anomaly detection from targeted threat categories so o problem scope stays concrete for an engineering project.
+
+### 2026-07-28 — Phase 1 Milestone
+
+Reviewed the 2023 deep-learning video surveillance survey with the team to organize our initial literature notes around preprocessing, detection, tracking, and alerts.
+
+### 2026-07-31 — Phase 1 Milestone
+
+Summarized July planning discussions for our synopsis draft and noted open questions to verify during August literature study--especially CPU optimization and threat accuracy.
+
+### 2026-08-06 — Phase 1 Milestone
+
+Discussed feasibility of monitoring multiple rooms at once versus dedicating entrance cameras solely to person presence and corridor cameras to critical hazards.
+
