@@ -12,3 +12,4 @@
 - **2026-07-25 (Phase 1: Initial Planning and Project Selection management):** Coordinated with teammates to draft our first measurable project objectives covering video ingestion, object/threat recognition, local alerting, evidence storage, and live monitoring.
 - **2026-07-30 (Phase 1: Initial Planning and Project Selection):** Read the CLIP vision-language paper during initial exploratio to see if text prompts could help classify broader scene-level emergencies alongside object detection.
 - **2026-08-03 (Phase 1: Initial Planning and Project Selection):** Reviewed the complete initial synopsis flow with the team from camera capture through detection, storage, and dashboard review ahead of first guide presentation.
+- **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Held Phase 1 review with the team and guide Prof. B. S. Malapur, confirming project direction, roles, and shifting focus toward deeper August literature & requirement study.
