@@ -12,3 +12,4 @@
 - **2026-07-25 (Phase 1: Initial Planning and Project Selection management):** Converted team objectives into a preliminary database and alert verification checklist covering event logging, duplicate alert suppression, an evidence verification.
 - **2026-07-30 (Phase 1: Initial Planning and Project Selection):** Evaluated how scene-level similarity scores vs discrete threat labels affect alert logging and false-alarm rates in an operational database.
 - **2026-08-03 (Phase 1: Initial Planning and Project Selection):** Looked at SQLite connection behavior under concurrent reads and writes since live workers will insert alerts whil the dashboard queries stats.
+- **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Finalized Database, Alerts & Testing preparation tasks focusing on SQLite WAL evaluation, false-positive scenarios, and evidence lifecycle.
