@@ -13,3 +13,4 @@
 - **2026-07-30 (Phase 1: Initial Planning and Project Selection):** Read the CLIP vision-language paper during initial exploratio to see if text prompts could help classify broader scene-level emergencies alongside object detection.
 - **2026-08-03 (Phase 1: Initial Planning and Project Selection):** Reviewed the complete initial synopsis flow with the team from camera capture through detection, storage, and dashboard review ahead of first guide presentation.
 - **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Held Phase 1 review with the team and guide Prof. B. S. Malapur, confirming project direction, roles, and shifting focus toward deeper August literature & requirement study.
+- **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed fire and smoke CNN surveillance research by Saponara et al. to understand how single-stage detectors handle flame recognition on indoor cameras.
