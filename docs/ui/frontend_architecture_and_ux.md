@@ -18,3 +18,7 @@ Grouped the proposed UI workflow into clear functional areas for the synopsis do
 
 Mapped out empty states, offline camera placeholders, and loading spinners needed for an intuitive operator dashboard.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Outlined functional UI requirements for mobile alert number registration, live audio chimes, and evidence snapshot/ video playback dialogs.
+
