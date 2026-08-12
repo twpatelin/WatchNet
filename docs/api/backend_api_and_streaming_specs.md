@@ -18,3 +18,7 @@ Listed preliminary technology candidates--Python, OpenCV, YOLO, FastAPI, SQLite,
 
 Checked frame-rate versus latency trade-offs for live HTTP MJPEG feeds compared to running frame extraction on pre-recorded files.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Drafted functional requirements for user authentication, camera slot persistence, and non-blocking health/status API endpoints.
+
