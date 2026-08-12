@@ -18,3 +18,7 @@ Built an early list of failure cases to watch for in future testing: low indoor 
 
 Designed early requirements for an incident audit trail so administrator actions (logins, zone changes, clip deletions) stay logged.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Studied false-alarm bursts in multi-frame tracking systems and identified the need for bot per-track cooldown timers and episode-level SMS suppression.
+
