@@ -18,3 +18,7 @@ Summarized July planning discussions for our synopsis draft and noted open quest
 
 Discussed feasibility of monitoring multiple rooms at once versus dedicating entrance cameras solely to person presence and corridor cameras to critical hazards.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Evaluated CLIP zero-shot inference trade-offs one final time against dedicated YOLOv8 nano/pose/fire models and recommended dropping CLIP from our live loop due to CPU latency.
+
