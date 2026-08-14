@@ -14,3 +14,4 @@
 - **2026-08-03 (Phase 1: Initial Planning and Project Selection):** Looked at SQLite connection behavior under concurrent reads and writes since live workers will insert alerts whil the dashboard queries stats.
 - **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Finalized Database, Alerts & Testing preparation tasks focusing on SQLite WAL evaluation, false-positive scenarios, and evidence lifecycle.
 - **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Analyzed SQLite Write-Ahead Logging (WAL) mode documentation to ensure dashboard reads stay responsive while worker threads log new incidents.
+- **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Listed SQLite WAL reliability requirements including clean startup recovery of incomplete clips and separation of operational vs uploaded test incidents.
