@@ -14,3 +14,4 @@
 - **2026-08-03 (Phase 1: Initial Planning and Project Selection):** Reviewed React state management and proxy setup concepts needed so local development does not run into CORS errors against FastAPI.
 - **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Consolidated Phase 1 UI/UX notes and documented planned operator dashboard screens before transitioning to requirement analysis.
 - **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Studied responsive dashboard grid behavior for showing multiple live feeds cleanly without freezing when one feed drops offline.
+- **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Prepared requirement notes for interactive camera rotation controls (0-, 90-, 180-, 270-) fix sideways mounted smartphones right from the browser.
