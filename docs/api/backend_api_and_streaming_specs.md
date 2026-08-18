@@ -22,3 +22,7 @@ Checked frame-rate versus latency trade-offs for live HTTP MJPEG feeds compared 
 
 Drafted functional requirements for user authentication, camera slot persistence, and non-blocking health/status API endpoints.
 
+### 2026-08-18 — Phase 2 Milestone
+
+Reviewed Fast2SMS and Twilio HTTPS API requirements for sending critical emergency notification cleanly within an 8-second timeout.
+
