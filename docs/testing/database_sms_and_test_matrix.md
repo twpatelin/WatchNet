@@ -22,3 +22,7 @@ Designed early requirements for an incident audit trail so administrator actions
 
 Studied false-alarm bursts in multi-frame tracking systems and identified the need for bot per-track cooldown timers and episode-level SMS suppression.
 
+### 2026-08-18 — Phase 2 Milestone
+
+Evaluated privacy requirements for storing registered phone numbers, selecting masked digit display inside logs and tables.
+
