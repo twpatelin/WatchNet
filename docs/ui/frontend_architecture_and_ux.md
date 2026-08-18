@@ -22,3 +22,7 @@ Mapped out empty states, offline camera placeholders, and loading spinners neede
 
 Outlined functional UI requirements for mobile alert number registration, live audio chimes, and evidence snapshot/ video playback dialogs.
 
+### 2026-08-18 — Phase 2 Milestone
+
+Sketched System Settings modal layout showing Green (Normal), Yellow (Warning), and Red (Critical) alert behavior cards clearly for users.
+
