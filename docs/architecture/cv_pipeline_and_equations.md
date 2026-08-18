@@ -22,3 +22,7 @@ Discussed feasibility of monitoring multiple rooms at once versus dedicating ent
 
 Evaluated CLIP zero-shot inference trade-offs one final time against dedicated YOLOv8 nano/pose/fire models and recommended dropping CLIP from our live loop due to CPU latency.
 
+### 2026-08-18 — Phase 2 Milestone
+
+Analyzed low-light indoor surveillance failure cases and noted CLAHE luminance normalization documentation in OpenCV for dim hallway feeds.
+
