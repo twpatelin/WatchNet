@@ -15,3 +15,4 @@
 - **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Held Phase 1 review with the team and guide Prof. B. S. Malapur, confirming project direction, roles, and shifting focus toward deeper August literature & requirement study.
 - **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed fire and smoke CNN surveillance research by Saponara et al. to understand how single-stage detectors handle flame recognition on indoor cameras.
 - **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Investigated indoor perimeter intrusion studies highlighting why checking a person's ground-contact foot anchor prevents false alarms from leaning torsos.
+- **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Studied CPU thread throttling behavior in PyTorch/OpenCV so running 4-5 feeds concurrently does not freeze the React portal.
