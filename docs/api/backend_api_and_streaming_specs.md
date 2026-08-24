@@ -26,3 +26,7 @@ Drafted functional requirements for user authentication, camera slot persistence
 
 Reviewed Fast2SMS and Twilio HTTPS API requirements for sending critical emergency notification cleanly within an 8-second timeout.
 
+### 2026-08-24 — Phase 2 Milestone
+
+Outlined FastAPI error-response conventions (401, 403, 404, 422) across auth, camera management, and file access routes.
+
