@@ -26,3 +26,7 @@ Studied false-alarm bursts in multi-frame tracking systems and identified the ne
 
 Evaluated privacy requirements for storing registered phone numbers, selecting masked digit display inside logs and tables.
 
+### 2026-08-24 — Phase 2 Milestone
+
+Prepared concrete negative scenarios for Phase 2 validation requirements: bright orange t-shirts, red painted walls, bending to pick an item, and webcam close-ups.
+
