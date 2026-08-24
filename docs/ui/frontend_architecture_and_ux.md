@@ -26,3 +26,7 @@ Outlined functional UI requirements for mobile alert number registration, live a
 
 Sketched System Settings modal layout showing Green (Normal), Yellow (Warning), and Red (Critical) alert behavior cards clearly for users.
 
+### 2026-08-24 — Phase 2 Milestone
+
+Designed UX flow for one-click Zone Drawing (Add vertices -> Clear/Cancel -> Validate & Save) on Camera 2-5 live video cards.
+
