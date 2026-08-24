@@ -26,3 +26,7 @@ Evaluated CLIP zero-shot inference trade-offs one final time against dedicated Y
 
 Analyzed low-light indoor surveillance failure cases and noted CLAHE luminance normalization documentation in OpenCV for dim hallway feeds.
 
+### 2026-08-24 — Phase 2 Milestone
+
+Defined two-tier channel roles: Channel 1 handles entrance person presence strictly, freein Channels 2-5 for restricted zone, fall, and fire monitoring.
+
