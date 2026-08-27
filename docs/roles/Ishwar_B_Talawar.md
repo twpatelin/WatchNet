@@ -16,3 +16,4 @@
 - **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Researched Python background threading and asyncio task coordination in FastAPI for ingesting multiple video feeds without blocking HTTP APIs.
 - **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Documented non-functional performance requirements targeting smooth 20+ FPS MJPEG preview video while asynchronous AI runs independently.
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Specified multi-camera discovery requirements using parallel worker probing across the local subnet so phones are detected automatically.
+- **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Checked all backend library dependencies (fastapi, uvicorn, PyJWT, bcrypt, opencv-python-headless, ultralytics) f clean pip installation.
