@@ -16,3 +16,4 @@
 - **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Studied responsive dashboard grid behavior for showing multiple live feeds cleanly without freezing when one feed drops offline.
 - **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Prepared requirement notes for interactive camera rotation controls (0-, 90-, 180-, 270-) fix sideways mounted smartphones right from the browser.
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Planned UI controls to switch cleanly between Operational Incidents and Archived/Legacy Audit tabs inside the Incidents page.
+- **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Verified Tailwind CSS + Vite + Axios integration strategy and documented frontend requirements clearly.
