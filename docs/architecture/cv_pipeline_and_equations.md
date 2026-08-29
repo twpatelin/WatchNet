@@ -30,3 +30,7 @@ Analyzed low-light indoor surveillance failure cases and noted CLAHE luminance n
 
 Defined two-tier channel roles: Channel 1 handles entrance person presence strictly, freein Channels 2-5 for restricted zone, fall, and fire monitoring.
 
+### 2026-08-29 — Phase 2 Milestone
+
+Presented final Phase 2 Literature Survey and finalized technical direction to guide Prof. B. S. Malapur got approval to enter detailed System Design in September.
+
