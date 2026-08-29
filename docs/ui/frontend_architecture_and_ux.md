@@ -30,3 +30,7 @@ Sketched System Settings modal layout showing Green (Normal), Yellow (Warning), 
 
 Designed UX flow for one-click Zone Drawing (Add vertices -> Clear/Cancel -> Validate & Save) on Camera 2-5 live video cards.
 
+### 2026-08-29 — Phase 2 Milestone
+
+Noted guide feedback on keeping alert overlays readable without cluttering live video tiles.
+
