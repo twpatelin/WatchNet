@@ -30,3 +30,7 @@ Evaluated privacy requirements for storing registered phone numbers, selecting m
 
 Prepared concrete negative scenarios for Phase 2 validation requirements: bright orange t-shirts, red painted walls, bending to pick an item, and webcam close-ups.
 
+### 2026-08-29 — Phase 2 Milestone
+
+Noted guide recommendation to capture structured test result and avoid mixing unit test records with live evaluation numbers.
+
