@@ -17,3 +17,4 @@
 - **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Listed SQLite WAL reliability requirements including clean startup recovery of incomplete clips and separation of operational vs uploaded test incidents.
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed historical vs live incident separation rules so offline uploaded test videos ar clearly tagged and excluded from live security KPIs.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed database schema and alert cooldown requirements alongside the finalized SRS document.
+- **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Prepared ER schema notation templates and test-matrix guidelines for September design phase.
