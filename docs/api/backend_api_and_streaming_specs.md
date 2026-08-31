@@ -18,3 +18,19 @@ Listed preliminary technology candidates--Python, OpenCV, YOLO, FastAPI, SQLite,
 
 Checked frame-rate versus latency trade-offs for live HTTP MJPEG feeds compared to running frame extraction on pre-recorded files.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Drafted functional requirements for user authentication, camera slot persistence, and non-blocking health/status API endpoints.
+
+### 2026-08-18 — Phase 2 Milestone
+
+Reviewed Fast2SMS and Twilio HTTPS API requirements for sending critical emergency notification cleanly within an 8-second timeout.
+
+### 2026-08-24 — Phase 2 Milestone
+
+Outlined FastAPI error-response conventions (401, 403, 404, 422) across auth, camera management, and file access routes.
+
+### 2026-08-29 — Phase 2 Milestone
+
+Collected guide feedback on handling dropped Android phone streams cleanly and outlined connection retry parameters for September design.
+
