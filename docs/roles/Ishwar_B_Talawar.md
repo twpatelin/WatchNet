@@ -17,3 +17,4 @@
 - **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Documented non-functional performance requirements targeting smooth 20+ FPS MJPEG preview video while asynchronous AI runs independently.
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Specified multi-camera discovery requirements using parallel worker probing across the local subnet so phones are detected automatically.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Checked all backend library dependencies (fastapi, uvicorn, PyJWT, bcrypt, opencv-python-headless, ultralytics) f clean pip installation.
+- **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed upcoming September API, URL normalization, and thread lifecycle design deliverables ahead of Phase 3 start.
