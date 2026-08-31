@@ -18,3 +18,19 @@ Grouped the proposed UI workflow into clear functional areas for the synopsis do
 
 Mapped out empty states, offline camera placeholders, and loading spinners needed for an intuitive operator dashboard.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Outlined functional UI requirements for mobile alert number registration, live audio chimes, and evidence snapshot/ video playback dialogs.
+
+### 2026-08-18 — Phase 2 Milestone
+
+Sketched System Settings modal layout showing Green (Normal), Yellow (Warning), and Red (Critical) alert behavior cards clearly for users.
+
+### 2026-08-24 — Phase 2 Milestone
+
+Designed UX flow for one-click Zone Drawing (Add vertices -> Clear/Cancel -> Validate & Save) on Camera 2-5 live video cards.
+
+### 2026-08-29 — Phase 2 Milestone
+
+Noted guide feedback on keeping alert overlays readable without cluttering live video tiles.
+
