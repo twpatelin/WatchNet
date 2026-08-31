@@ -18,3 +18,19 @@ Summarized July planning discussions for our synopsis draft and noted open quest
 
 Discussed feasibility of monitoring multiple rooms at once versus dedicating entrance cameras solely to person presence and corridor cameras to critical hazards.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Evaluated CLIP zero-shot inference trade-offs one final time against dedicated YOLOv8 nano/pose/fire models and recommended dropping CLIP from our live loop due to CPU latency.
+
+### 2026-08-18 — Phase 2 Milestone
+
+Analyzed low-light indoor surveillance failure cases and noted CLAHE luminance normalization documentation in OpenCV for dim hallway feeds.
+
+### 2026-08-24 — Phase 2 Milestone
+
+Defined two-tier channel roles: Channel 1 handles entrance person presence strictly, freein Channels 2-5 for restricted zone, fall, and fire monitoring.
+
+### 2026-08-29 — Phase 2 Milestone
+
+Presented final Phase 2 Literature Survey and finalized technical direction to guide Prof. B. S. Malapur got approval to enter detailed System Design in September.
+
