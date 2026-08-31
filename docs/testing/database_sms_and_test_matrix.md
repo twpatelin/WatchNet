@@ -18,3 +18,19 @@ Built an early list of failure cases to watch for in future testing: low indoor 
 
 Designed early requirements for an incident audit trail so administrator actions (logins, zone changes, clip deletions) stay logged.
 
+### 2026-08-12 — Phase 2 Milestone
+
+Studied false-alarm bursts in multi-frame tracking systems and identified the need for bot per-track cooldown timers and episode-level SMS suppression.
+
+### 2026-08-18 — Phase 2 Milestone
+
+Evaluated privacy requirements for storing registered phone numbers, selecting masked digit display inside logs and tables.
+
+### 2026-08-24 — Phase 2 Milestone
+
+Prepared concrete negative scenarios for Phase 2 validation requirements: bright orange t-shirts, red painted walls, bending to pick an item, and webcam close-ups.
+
+### 2026-08-29 — Phase 2 Milestone
+
+Noted guide recommendation to capture structured test result and avoid mixing unit test records with live evaluation numbers.
+

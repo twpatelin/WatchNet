@@ -13,3 +13,8 @@
 - **2026-07-30 (Phase 1: Initial Planning and Project Selection):** Evaluated how scene-level similarity scores vs discrete threat labels affect alert logging and false-alarm rates in an operational database.
 - **2026-08-03 (Phase 1: Initial Planning and Project Selection):** Looked at SQLite connection behavior under concurrent reads and writes since live workers will insert alerts whil the dashboard queries stats.
 - **2026-08-08 (Phase 1: Initial Planning and Project Selection):** Finalized Database, Alerts & Testing preparation tasks focusing on SQLite WAL evaluation, false-positive scenarios, and evidence lifecycle.
+- **2026-08-10 (Phase 2: Literature Survey and Requirement Analysis):** Analyzed SQLite Write-Ahead Logging (WAL) mode documentation to ensure dashboard reads stay responsive while worker threads log new incidents.
+- **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Listed SQLite WAL reliability requirements including clean startup recovery of incomplete clips and separation of operational vs uploaded test incidents.
+- **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed historical vs live incident separation rules so offline uploaded test videos ar clearly tagged and excluded from live security KPIs.
+- **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed database schema and alert cooldown requirements alongside the finalized SRS document.
+- **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Prepared ER schema notation templates and test-matrix guidelines for September design phase.
