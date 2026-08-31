@@ -17,3 +17,4 @@
 - **2026-08-14 (Phase 2: Literature Survey and Requirement Analysis):** Investigated indoor perimeter intrusion studies highlighting why checking a person's ground-contact foot anchor prevents false alarms from leaning torsos.
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Studied CPU thread throttling behavior in PyTorch/OpenCV so running 4-5 feeds concurrently does not freeze the React portal.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed the full literature survey and technical pivot away from generic CLIP prompts toward YOLOv8n + Pose + indoor Fire + geometric filters with teammates.
+- **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Closed Phase 2 documentation and distributed detailed September System Design & architecture diagramming tasks across the team.
