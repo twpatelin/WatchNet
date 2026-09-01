@@ -18,3 +18,4 @@
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Specified multi-camera discovery requirements using parallel worker probing across the local subnet so phones are detected automatically.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Checked all backend library dependencies (fastapi, uvicorn, PyJWT, bcrypt, opencv-python-headless, ultralytics) f clean pip installation.
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed upcoming September API, URL normalization, and thread lifecycle design deliverables ahead of Phase 3 start.
+- **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Designed the backend URL normalization flow to resolve bare phone IP inputs into candidate HTTP MJPEG and RTSP stream endpoints on ports 8080 and 4747.
