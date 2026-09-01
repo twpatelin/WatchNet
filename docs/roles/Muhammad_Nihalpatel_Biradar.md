@@ -18,3 +18,4 @@
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Studied CPU thread throttling behavior in PyTorch/OpenCV so running 4-5 feeds concurrently does not freeze the React portal.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed the full literature survey and technical pivot away from generic CLIP prompts toward YOLOv8n + Pose + indoor Fire + geometric filters with teammates.
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Closed Phase 2 documentation and distributed detailed September System Design & architecture diagramming tasks across the team.
+- **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Drafted WatchNet's three-tier system architecture separating Presentation (React), Application (FastAPI + vision workers), and Storage (SQLite + clips + model weights).
