@@ -18,3 +18,4 @@
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed historical vs live incident separation rules so offline uploaded test videos ar clearly tagged and excluded from live security KPIs.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed database schema and alert cooldown requirements alongside the finalized SRS document.
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Prepared ER schema notation templates and test-matrix guidelines for September design phase.
+- **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Started designing the SQLite WAL Entity-Relationship diagram linking users, cameras, uploaded videos, and incidents with clean foreign keys.
