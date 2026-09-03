@@ -34,3 +34,7 @@ Defined two-tier channel roles: Channel 1 handles entrance person presence stric
 
 Presented final Phase 2 Literature Survey and finalized technical direction to guide Prof. B. S. Malapur got approval to enter detailed System Design in September.
 
+### 2026-09-03 — Phase 3 Milestone
+
+Designed the decoupled capture loop and single-slot AI worker handoff architecture so live browser MJPEG feeds never freeze behind ~200 ms CPU inference passes.
+
