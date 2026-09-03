@@ -34,3 +34,7 @@ Designed UX flow for one-click Zone Drawing (Add vertices -> Clear/Cancel -> Val
 
 Noted guide feedback on keeping alert overlays readable without cluttering live video tiles.
 
+### 2026-09-03 — Phase 3 Milestone
+
+Planned Live Monitoring card wireframe displaying PERSON ONLY vs multi-threat camera badges, live FPS indicator, and quick rotation buttons.
+
