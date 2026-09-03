@@ -34,3 +34,7 @@ Outlined FastAPI error-response conventions (401, 403, 404, 422) across auth, ca
 
 Collected guide feedback on handling dropped Android phone streams cleanly and outlined connection retry parameters for September design.
 
+### 2026-09-03 — Phase 3 Milestone
+
+Planned camera discovery design using a 30-worker thread pool with a 0.25 s connect timeout across the host laptop's active /24 LAN subnet.
+
