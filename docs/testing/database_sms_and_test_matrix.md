@@ -34,3 +34,7 @@ Prepared concrete negative scenarios for Phase 2 validation requirements: bright
 
 Noted guide recommendation to capture structured test result and avoid mixing unit test records with live evaluation numbers.
 
+### 2026-09-03 — Phase 3 Milestone
+
+Designed the Event Video Recorder timeline using a continuous 3.5-second circular frame ring buffer paired with 4.5-second post-trigger recording.
+
