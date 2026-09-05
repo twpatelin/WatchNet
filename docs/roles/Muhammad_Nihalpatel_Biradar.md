@@ -19,3 +19,4 @@
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed the full literature survey and technical pivot away from generic CLIP prompts toward YOLOv8n + Pose + indoor Fire + geometric filters with teammates.
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Closed Phase 2 documentation and distributed detailed September System Design & architecture diagramming tasks across the team.
 - **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Drafted WatchNet's three-tier system architecture separating Presentation (React), Application (FastAPI + vision workers), and Storage (SQLite + clips + model weights).
+- **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Planned the multi-camera interleaved CPU scheduler keeping PyTorch and OpenCV capped at 2 threads while alternating Fire (384 px) and Pose (640 px) ticks.
