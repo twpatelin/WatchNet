@@ -38,3 +38,7 @@ Collected guide feedback on handling dropped Android phone streams cleanly and o
 
 Planned camera discovery design using a 30-worker thread pool with a 0.25 s connect timeout across the host laptop's active /24 LAN subnet.
 
+### 2026-09-08 — Phase 3 Milestone
+
+Planned stream acquisition error recovery rules: closing stalled OpenCV handles after 30 failed reads and waiting 3.0 s before automatic reconnect
+
