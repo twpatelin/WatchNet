@@ -38,3 +38,7 @@ Presented final Phase 2 Literature Survey and finalized technical direction to g
 
 Designed the decoupled capture loop and single-slot AI worker handoff architecture so live browser MJPEG feeds never freeze behind ~200 ms CPU inference passes.
 
+### 2026-09-08 — Phase 3 Milestone
+
+Drafted the UML Use Case Diagram across Admin, Operator, and Viewer roles plus Camera and SMS Gateway actors matching finalized RBAC permissions.
+
