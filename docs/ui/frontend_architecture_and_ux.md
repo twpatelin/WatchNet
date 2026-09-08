@@ -38,3 +38,7 @@ Noted guide feedback on keeping alert overlays readable without cluttering live 
 
 Planned Live Monitoring card wireframe displaying PERSON ONLY vs multi-threat camera badges, live FPS indicator, and quick rotation buttons.
 
+### 2026-09-08 — Phase 3 Milestone
+
+Fast2SMS Quick/DLT routes and Twilio fallback with an explicit 8.0-second HTTPS timeout. Designed Incident History & Evidence table wireframes supporting 20-row pagination, camera/threat filters, thumbnai previews, and operational toggles.
+
