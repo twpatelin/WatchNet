@@ -20,3 +20,4 @@
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed upcoming September API, URL normalization, and thread lifecycle design deliverables ahead of Phase 3 start.
 - **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Designed the backend URL normalization flow to resolve bare phone IP inputs into candidate HTTP MJPEG and RTSP stream endpoints on ports 8080 and 4747.
 - **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Specified authentication dependency helpers using bcrypt password hashing and HS256 JWT tokens with 720-minute expiry across protected endpoints.
+- **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Reviewed uploaded offline video processing route design so pre-recorded videos use the same Threat Detection Engine cleanly marked as uploaded provenance.
