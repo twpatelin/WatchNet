@@ -42,3 +42,7 @@ Planned camera discovery design using a 30-worker thread pool with a 0.25 s conn
 
 Planned stream acquisition error recovery rules: closing stalled OpenCV handles after 30 failed reads and waiting 3.0 s before automatic reconnect
 
+### 2026-09-12 — Phase 3 Milestone
+
+Reviewed DirectShow camera enumeration for Channel 5 local webcam discovery alongside network IP webcam testing endpoints.
+
