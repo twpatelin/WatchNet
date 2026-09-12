@@ -42,3 +42,7 @@ Designed the decoupled capture loop and single-slot AI worker handoff architectu
 
 Drafted the UML Use Case Diagram across Admin, Operator, and Viewer roles plus Camera and SMS Gateway actors matching finalized RBAC permissions.
 
+### 2026-09-12 — Phase 3 Milestone
+
+Derived exact mathematical equations for torso lean angle (>= 58.0 deg), prone aspect ratio (>= 1.30 / 1.12), ankle clearance (<= 0.18h), foot anchor, and bright-core fire.
+
