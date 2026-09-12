@@ -42,3 +42,7 @@ Planned Live Monitoring card wireframe displaying PERSON ONLY vs multi-threat ca
 
 Fast2SMS Quick/DLT routes and Twilio fallback with an explicit 8.0-second HTTPS timeout. Designed Incident History & Evidence table wireframes supporting 20-row pagination, camera/threat filters, thumbnai previews, and operational toggles.
 
+### 2026-09-12 — Phase 3 Milestone
+
+Planned LiveErrorBoundary wrapper architecture around live camera cards so a render crash on one channel never blanks out all five cards.
+
