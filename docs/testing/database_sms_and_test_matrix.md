@@ -42,3 +42,7 @@ Designed the Event Video Recorder timeline using a continuous 3.5-second circula
 
 attempts. Prepared SMS provider design specifications supporting
 
+### 2026-09-12 — Phase 3 Milestone
+
+Mapped exact database indexes and JSON serialization for normalized 1000 x 1000 restricted polygons stored per camera slot.
+
