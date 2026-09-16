@@ -21,3 +21,4 @@
 - **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Designed the backend URL normalization flow to resolve bare phone IP inputs into candidate HTTP MJPEG and RTSP stream endpoints on ports 8080 and 4747.
 - **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Specified authentication dependency helpers using bcrypt password hashing and HS256 JWT tokens with 720-minute expiry across protected endpoints.
 - **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Reviewed uploaded offline video processing route design so pre-recorded videos use the same Threat Detection Engine cleanly marked as uploaded provenance.
+- **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Discussed guide suggestion for automated sideways fallback probing and outlined how Channel 1 detect_persons_smart can alternate 90-degree probe tests.
