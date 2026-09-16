@@ -21,3 +21,4 @@
 - **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Mapped overall React application routing covering LoginPage, Security Overview Dashboard, Live Monitoring console, Incident History, and Settings views.
 - **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Designed the Security Overview Dashboard KPI layout showing total live events, active camera count, category distribution bars, and recent critical alerts.
 - **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Reviewed Critical SMS Alert modal design allowing any logged-in user to configure their mobile number while explaining when Normal/ Warning stays quiet.
+- **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Noted guide feedback to display clear active zone polygons and track trajectories on live snapshots and Monitoring cards.
