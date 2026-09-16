@@ -21,3 +21,4 @@
 - **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Started designing the SQLite WAL Entity-Relationship diagram linking users, cameras, uploaded videos, and incidents with clean foreign keys.
 - **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Planned severity classification bands mapping detection confidence and threat type to Medium (>= 0.50), High (>= 0.70), and Critical (>= 0.85, Fall, or Severe Fire).
 - **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Designed Indian (+91) and E.164 mobile number sanitizer and masking formatter (+91------5239) for the SMS log table.
+- **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Reviewed test validation plan with guide, adding explicit false-positive immunity audit tags inside the incident schema.
