@@ -21,3 +21,4 @@
 - **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Drafted WatchNet's three-tier system architecture separating Presentation (React), Application (FastAPI + vision workers), and Storage (SQLite + clips + model weights).
 - **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Planned the multi-camera interleaved CPU scheduler keeping PyTorch and OpenCV capped at 2 threads while alternating Fire (384 px) and Pose (640 px) ticks.
 - **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Completed UML Activity (polygon validation) and State Transition diagrams (camera stream health, zone hysteresis, critical SMS episodes) ahead of design review.
+- **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Conducted mid-September Design Review with Prof. B. S. Malapur walked through decoupled capture, 3-tier isolation, and geometric false-positive gates.
