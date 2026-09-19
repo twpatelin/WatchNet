@@ -46,3 +46,7 @@ Fast2SMS Quick/DLT routes and Twilio fallback with an explicit 8.0-second HTTPS 
 
 Planned LiveErrorBoundary wrapper architecture around live camera cards so a render crash on one channel never blanks out all five cards.
 
+### 2026-09-19 — Phase 3 Milestone
+
+Sketched live detection HUD banner styling on active camera cards (WARNING, CRITICAL THREAT ACTIVE) using clear Tailwind color tokens.
+
