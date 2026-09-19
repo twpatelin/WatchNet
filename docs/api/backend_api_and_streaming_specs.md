@@ -46,3 +46,7 @@ Planned stream acquisition error recovery rules: closing stalled OpenCV handles 
 
 Reviewed DirectShow camera enumeration for Channel 5 local webcam discovery alongside network IP webcam testing endpoints.
 
+### 2026-09-19 — Phase 3 Milestone
+
+Designed FastAPI WebSocket fan-out per camera slot so real time AI telemetry (summary, det_latency_ms, threat_events) updates every subscribed browser tab.
+
