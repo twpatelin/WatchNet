@@ -46,3 +46,7 @@ Drafted the UML Use Case Diagram across Admin, Operator, and Viewer roles plus C
 
 Derived exact mathematical equations for torso lean angle (>= 58.0 deg), prone aspect ratio (>= 1.30 / 1.12), ankle clearance (<= 0.18h), foot anchor, and bright-core fire.
 
+### 2026-09-19 — Phase 3 Milestone
+
+Detailed the custom HSV luminous core check (V >= 232) and warm outer amber halo ratio formula (Equation 3.4) plus upper-torso person overlap exclusion.
+
