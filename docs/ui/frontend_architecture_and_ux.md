@@ -50,3 +50,7 @@ Planned LiveErrorBoundary wrapper architecture around live camera cards so a ren
 
 Sketched live detection HUD banner styling on active camera cards (WARNING, CRITICAL THREAT ACTIVE) using clear Tailwind color tokens.
 
+### 2026-09-25 — Phase 3 Milestone
+
+Prepared browser responsiveness notes checking sidebar/top-nav bar behavior across laptop screens (1280px-1920px width).
+
