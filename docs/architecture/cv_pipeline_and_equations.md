@@ -50,3 +50,7 @@ Derived exact mathematical equations for torso lean angle (>= 58.0 deg), prone a
 
 Detailed the custom HSV luminous core check (V >= 232) and warm outer amber halo ratio formula (Equation 3.4) plus upper-torso person overlap exclusion.
 
+### 2026-09-25 — Phase 3 Milestone
+
+Prepared pre-coding environment verification checklist covering Python 3.11+, Ultralytics 8.3.55, OpenCV 4.10, and Node.js tools.
+
