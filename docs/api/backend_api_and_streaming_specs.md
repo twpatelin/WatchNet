@@ -50,3 +50,7 @@ Reviewed DirectShow camera enumeration for Channel 5 local webcam discovery alon
 
 Designed FastAPI WebSocket fan-out per camera slot so real time AI telemetry (summary, det_latency_ms, threat_events) updates every subscribed browser tab.
 
+### 2026-09-25 — Phase 3 Milestone
+
+Outlined route security test checklist ensuring Admin-only camera config and SMS test routes return HTTP 403 for Viewer logins.
+
