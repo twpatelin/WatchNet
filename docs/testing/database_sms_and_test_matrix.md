@@ -50,3 +50,7 @@ Mapped exact database indexes and JSON serialization for normalized 1000 x 1000 
 
 Planned empirical database audit queries to verify operational breakdown across categories, confidence stats, video coverage, and SMS logs.
 
+### 2026-09-25 — Phase 3 Milestone
+
+Defined sample test data generator requirements (demo_video.mp4, synthetic fall/fire/zone clips) to speed automated unit runs.
+
