@@ -54,3 +54,7 @@ Planned empirical database audit queries to verify operational breakdown across 
 
 Defined sample test data generator requirements (demo_video.mp4, synthetic fall/fire/zone clips) to speed automated unit runs.
 
+### 2026-09-29 — Phase 3 Milestone
+
+Confirmed guide preference for clear pre/post-trigger video proof alongside still evidence snapshots.
+
