@@ -54,3 +54,7 @@ Designed FastAPI WebSocket fan-out per camera slot so real time AI telemetry (su
 
 Outlined route security test checklist ensuring Admin-only camera config and SMS test routes return HTTP 403 for Viewer logins.
 
+### 2026-09-29 — Phase 3 Milestone
+
+Confirmed guide review requirements around secure media file downloads and clean laptop startup scripts.
+
