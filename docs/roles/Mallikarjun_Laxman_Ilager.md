@@ -18,3 +18,10 @@
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Planned UI controls to switch cleanly between Operational Incidents and Archived/Legacy Audit tabs inside the Incidents page.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Verified Tailwind CSS + Vite + Axios integration strategy and documented frontend requirements clearly.
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Prepared component hierarchy notes for React frontend architecture planning starting September 1.
+- **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Mapped overall React application routing covering LoginPage, Security Overview Dashboard, Live Monitoring console, Incident History, and Settings views.
+- **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Designed the Security Overview Dashboard KPI layout showing total live events, active camera count, category distribution bars, and recent critical alerts.
+- **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Reviewed Critical SMS Alert modal design allowing any logged-in user to configure their mobile number while explaining when Normal/ Warning stays quiet.
+- **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Noted guide feedback to display clear active zone polygons and track trajectories on live snapshots and Monitoring cards.
+- **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Verified React Axios interceptor pattern cleanly attaching stored JWT tokens and gracefully logging out on HTTP 401 expiry responses.
+- **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Confirmed React component ownership (LoginPage, Dashboard, LiveMonitor, IncidentList, VideoManager) ready for October build.
+- **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Initialized the Vite + React + Tailwind frontend scaffold and verified clean hot-reload rendering on port 5173.
