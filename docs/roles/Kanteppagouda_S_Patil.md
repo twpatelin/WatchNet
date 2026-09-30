@@ -24,3 +24,4 @@
 - **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Reviewed test validation plan with guide, adding explicit false-positive immunity audit tags inside the incident schema.
 - **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Checked SQLite seed user design cleanly initializing demo Admin, Operator, and Viewer accounts with salted bcrypt password hashes.
 - **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Confirmed SQLite table DDL script details, clip recorder r design, and TC-01..TC-09 test setup tasks.
+- **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Verified empty SQLite WAL bootstrap database creation locally on Windows and confirmed WAL -wal/-shm journaling works.
