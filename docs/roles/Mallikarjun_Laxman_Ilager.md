@@ -24,3 +24,4 @@
 - **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Noted guide feedback to display clear active zone polygons and track trajectories on live snapshots and Monitoring cards.
 - **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Verified React Axios interceptor pattern cleanly attaching stored JWT tokens and gracefully logging out on HTTP 401 expiry responses.
 - **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Confirmed React component ownership (LoginPage, Dashboard, LiveMonitor, IncidentList, VideoManager) ready for October build.
+- **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Initialized the Vite + React + Tailwind frontend scaffold and verified clean hot-reload rendering on port 5173.
