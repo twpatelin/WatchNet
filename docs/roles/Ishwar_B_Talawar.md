@@ -24,3 +24,4 @@
 - **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Discussed guide suggestion for automated sideways fallback probing and outlined how Channel 1 detect_persons_smart can alternate 90-degree probe tests.
 - **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Drafted .env.example template specifying all WATCHNET_* runtime variables (ports, thresholds, model paths, ring seconds, SMS provider keys).
 - **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Verified exact Python module responsibilities for auth, live camera endpoints, evidence downloads, and SMS gateway async calls.
+- **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Tested virtual environment creation and verified fastapi, uvicorn, PyJWT, bcrypt, ultralytics, and opencv-python-headless imports locally.
