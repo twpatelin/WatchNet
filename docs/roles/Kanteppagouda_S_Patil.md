@@ -18,3 +18,10 @@
 - **2026-08-21 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed historical vs live incident separation rules so offline uploaded test videos ar clearly tagged and excluded from live security KPIs.
 - **2026-08-27 (Phase 2: Literature Survey and Requirement Analysis):** Reviewed database schema and alert cooldown requirements alongside the finalized SRS document.
 - **2026-08-31 (Phase 2: Literature Survey and Requirement Analysis):** Prepared ER schema notation templates and test-matrix guidelines for September design phase.
+- **2026-09-01 (Phase 3: System Design and Updated Project Planning):** Started designing the SQLite WAL Entity-Relationship diagram linking users, cameras, uploaded videos, and incidents with clean foreign keys.
+- **2026-09-05 (Phase 3: System Design and Updated Project Planning):** Planned severity classification bands mapping detection confidence and threat type to Medium (>= 0.50), High (>= 0.70), and Critical (>= 0.85, Fall, or Severe Fire).
+- **2026-09-10 (Phase 3: System Design and Updated Project Planning):** Designed Indian (+91) and E.164 mobile number sanitizer and masking formatter (+91------5239) for the SMS log table.
+- **2026-09-16 (Phase 3: System Design and Updated Project Planning):** Reviewed test validation plan with guide, adding explicit false-positive immunity audit tags inside the incident schema.
+- **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Checked SQLite seed user design cleanly initializing demo Admin, Operator, and Viewer accounts with salted bcrypt password hashes.
+- **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Confirmed SQLite table DDL script details, clip recorder r design, and TC-01..TC-09 test setup tasks.
+- **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Verified empty SQLite WAL bootstrap database creation locally on Windows and confirmed WAL -wal/-shm journaling works.
