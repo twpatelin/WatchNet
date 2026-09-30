@@ -1,0 +1,26 @@
+# WatchNet — Backend Dependencies
+# Install with: pip install -r requirements.txt
+
+# ---- Web Framework ----
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+
+# ---- Computer Vision / Detection ----
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+Pillow==11.0.0
+# YOLOv8 — uses ONNX internally, no torch needed for inference-only
+ultralytics==8.3.55
+
+# ---- Auth ----
+PyJWT==2.10.1
+bcrypt==4.2.1
+email-validator==2.2.0
+
+# ---- Utils ----
+tqdm==4.67.1
+aiofiles==23.2.1
