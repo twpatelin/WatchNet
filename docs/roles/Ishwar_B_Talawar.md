@@ -25,3 +25,4 @@
 - **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Drafted .env.example template specifying all WATCHNET_* runtime variables (ports, thresholds, model paths, ring seconds, SMS provider keys).
 - **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Verified exact Python module responsibilities for auth, live camera endpoints, evidence downloads, and SMS gateway async calls.
 - **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Tested virtual environment creation and verified fastapi, uvicorn, PyJWT, bcrypt, ultralytics, and opencv-python-headless imports locally.
+- **2026-10-01 (Phase 4: Development and Implementation):** Built the FastAPI main application entry point, health endpoint (/api/health), and CORS/static setup hooks on port 8000.
