@@ -27,3 +27,4 @@
 - **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Verified empty SQLite WAL bootstrap database creation locally on Windows and confirmed WAL -wal/-shm journaling works.
 - **2026-10-01 (Phase 4: Development and Implementation):** Implemented core SQLite WAL schema initialization creating users, cameras, videos incidents, audit_log, sms_notifications, and critical_alert_state tables.
 - **2026-10-03 (Phase 4: Development and Implementation):** Added demo user auto-seeding (Admin, Operator, Viewer) and verified database login queries and audit log event inserts.
+- **2026-10-05 (Phase 4: Development and Implementation):** Added provenance tagging (source = uploaded vs live) on videos and incidents inserts so
