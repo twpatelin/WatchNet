@@ -28,3 +28,4 @@
 - **2026-10-01 (Phase 4: Development and Implementation):** Set up the base WatchNet configuration settings loader and verified loading yolov8n.pt object detection weights cleanly on CPU.
 - **2026-10-03 (Phase 4: Development and Implementation):** Implemented core detector wrapper running YOLOv8 frame inference and annotated/ clean snapshot saving utilities (save_evidence_frame, save_thumbnail).
 - **2026-10-05 (Phase 4: Development and Implementation):** Built the initial sequential video processing pipeline to extract frames from uploaded clips, localize person boxes, and emit structured ThreatEvent items.
+- **2026-10-06 (Phase 4: Development and Implementation):** Added OpenCV CLAHE low-light histogram normalization triggered automatically whenever average frame luma drops below 75.0.
