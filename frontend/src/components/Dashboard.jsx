@@ -1,0 +1,255 @@
+import { useState, useEffect, useCallback } from 'react';
+import {
+  AlertTriangle, CheckCircle, Activity, Video,
+  TrendingUp, Eye, Clock, RefreshCw
+} from 'lucide-react';
+import * as API from '../api.js';
+import { thumbnailUrl } from '../api.js';
+
+// ---- Stat card ----
+function StatCard({ label, value, icon: Icon, color = 'text-accent', sub }) {
+  return (
+    <div className="bg-surface border border-slate-700 rounded-xl p-5">
+      <div className="flex items-center justify-between mb-3">
+        <span className="text-slate-400 text-sm">{label}</span>
+        <Icon size={18} className={color} />
+      </div>
+      <div className={`text-3xl font-bold ${color}`}>{value ?? '—'}</div>
+      {sub && <div className="text-slate-500 text-xs mt-1">{sub}</div>}
+    </div>
+  );
+}
+
+// ---- Threat type badge ----
+const THREAT_COLORS = {
+  fire:     'bg-red-700 text-red-100',
+  smoke:    'bg-gray-600 text-gray-100',
+  weapon:   'bg-red-900 text-red-200',
+  violence: 'bg-orange-700 text-orange-100',
+  person:   'bg-blue-700 text-blue-100',
+  vehicle:  'bg-indigo-700 text-indigo-100',
+};
+export function ThreatBadge({ type }) {
+  const cls = THREAT_COLORS[type] || 'bg-slate-600 text-slate-200';
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>
+      {type?.toUpperCase()}
+    </span>
+  );
+}
+
+// ---- Severity badge ----
+const SEV_COLORS = {
+  critical: 'bg-red-600 text-white',
+  high:     'bg-orange-500 text-white',
+  medium:   'bg-yellow-500 text-black',
+  low:      'bg-slate-600 text-white',
+};
+export function SeverityBadge({ sev }) {
+  const cls = SEV_COLORS[sev] || 'bg-slate-600 text-white';
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold ${cls}`}>
+      {sev?.toUpperCase()}
+    </span>
+  );
+}
+
+// ---- Recent incident row ----
+function IncidentRow({ inc }) {
+  return (
+    <div className="flex items-center gap-3 py-2.5 border-b border-slate-800 last:border-0">
+      {/* Thumbnail */}
+      {inc.thumbnail_path ? (
+        <img
+          src={thumbnailUrl(inc.thumbnail_path)}
+          alt="Evidence"
+          className="w-14 h-10 object-cover rounded border border-slate-700 flex-shrink-0"
+          onError={(e) => { e.target.style.display = 'none'; }}
+        />
+      ) : (
+        <div className="w-14 h-10 bg-slate-800 rounded border border-slate-700 flex-shrink-0 flex items-center justify-center">
+          <Eye size={14} className="text-slate-600" />
+        </div>
+      )}
+
+      <div className="flex-1 min-w-0">
+        <div className="flex items-center gap-2 flex-wrap">
+          <ThreatBadge type={inc.threat_type} />
+          <SeverityBadge sev={inc.severity} />
+          {inc.acknowledged ? (
+            <CheckCircle size={12} className="text-green-500" title="Acknowledged" />
+          ) : (
+            <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" title="Unacknowledged" />
+          )}
+        </div>
+        <div className="text-xs text-slate-400 mt-0.5 truncate">
+          {inc.camera_name} &nbsp;·&nbsp; {formatTime(inc.timestamp_sec)} &nbsp;·&nbsp;
+          {(inc.confidence * 100).toFixed(0)}% confidence
+        </div>
+      </div>
+
+      <div className="text-xs text-slate-500 flex-shrink-0">
+        {formatDate(inc.created_at)}
+      </div>
+    </div>
+  );
+}
+
+function formatTime(sec) {
+  if (sec == null) return '—';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  try {
+    return new Date(iso).toLocaleString('en-IN', { hour12: true, hour: '2-digit', minute: '2-digit' });
+  } catch { return iso; }
+}
+
+export default function Dashboard({ onNavigate }) {
+  const [stats, setStats] = useState(null);
+  const [recent, setRecent] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [backendOk, setBackendOk] = useState(null);
+
+  const refresh = useCallback(async () => {
+    setLoading(true); setError(null);
+    try {
+      const [s, inc] = await Promise.all([
+        API.getStats(),
+        API.listIncidents({ limit: 10, offset: 0 }),
+      ]);
+      setStats(s);
+      setRecent(inc.items || []);
+      setBackendOk(true);
+    } catch (err) {
+      setError('Cannot connect to WatchNet backend. Make sure it is running on port 8000.');
+      setBackendOk(false);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  if (error) {
+    return (
+      <div className="bg-red-900/30 border border-red-700 rounded-xl p-6 text-center">
+        <AlertTriangle size={28} className="text-red-400 mx-auto mb-3" />
+        <p className="text-red-300 font-medium">{error}</p>
+        <button onClick={refresh} className="mt-4 btn-primary text-sm px-4 py-2 bg-accent rounded-lg text-white">
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-white">Security Dashboard</h2>
+          <p className="text-slate-400 text-sm mt-1">Real-time surveillance overview</p>
+        </div>
+        <button
+          onClick={refresh}
+          disabled={loading}
+          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white border border-slate-700 rounded-lg px-3 py-2"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+          Refresh
+        </button>
+      </div>
+
+      {/* Stat cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard
+          label="Total Incidents"
+          value={stats?.total_incidents}
+          icon={AlertTriangle}
+          color="text-red-400"
+          sub="all time"
+        />
+        <StatCard
+          label="Unacknowledged"
+          value={stats?.unacknowledged}
+          icon={Activity}
+          color={stats?.unacknowledged > 0 ? 'text-orange-400' : 'text-green-400'}
+          sub="need review"
+        />
+        <StatCard
+          label="Last 24 Hours"
+          value={stats?.last_24h}
+          icon={Clock}
+          color="text-yellow-400"
+          sub="new alerts"
+        />
+        <StatCard
+          label="Videos Processed"
+          value={stats ? `${stats.videos_processed}/${stats.videos_total}` : '—'}
+          icon={Video}
+          color="text-accent"
+          sub="complete"
+        />
+      </div>
+
+      {/* By threat type */}
+      {stats?.by_type && Object.keys(stats.by_type).length > 0 && (
+        <div className="bg-surface border border-slate-700 rounded-xl p-5">
+          <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
+            <TrendingUp size={16} className="text-accent" />
+            Detections by Threat Type
+          </h3>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            {Object.entries(stats.by_type).map(([type, count]) => (
+              <div key={type} className="bg-slate-800 rounded-lg p-3 text-center">
+                <ThreatBadge type={type} />
+                <div className="text-2xl font-bold text-white mt-2">{count}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recent incidents */}
+      <div className="bg-surface border border-slate-700 rounded-xl p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-white font-semibold flex items-center gap-2">
+            <AlertTriangle size={16} className="text-accent" />
+            Recent Incidents
+          </h3>
+          <button
+            onClick={() => onNavigate('incidents')}
+            className="text-xs text-accent hover:underline"
+          >
+            View all →
+          </button>
+        </div>
+        {loading ? (
+          <div className="text-slate-500 text-center py-8 text-sm">Loading…</div>
+        ) : recent.length === 0 ? (
+          <div className="text-center py-10">
+            <CheckCircle size={28} className="text-green-500 mx-auto mb-2" />
+            <p className="text-slate-400 text-sm">No incidents detected yet.</p>
+            <p className="text-slate-500 text-xs mt-1">Upload a video to begin threat detection.</p>
+            <button
+              onClick={() => onNavigate('videos')}
+              className="mt-4 bg-accent hover:bg-blue-600 text-white text-sm px-4 py-2 rounded-lg"
+            >
+              Upload Video
+            </button>
+          </div>
+        ) : (
+          <div>
+            {recent.map((inc) => <IncidentRow key={inc.id} inc={inc} />)}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
