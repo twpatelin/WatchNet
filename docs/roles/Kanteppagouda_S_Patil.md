@@ -28,3 +28,4 @@
 - **2026-10-01 (Phase 4: Development and Implementation):** Implemented core SQLite WAL schema initialization creating users, cameras, videos incidents, audit_log, sms_notifications, and critical_alert_state tables.
 - **2026-10-03 (Phase 4: Development and Implementation):** Added demo user auto-seeding (Admin, Operator, Viewer) and verified database login queries and audit log event inserts.
 - **2026-10-05 (Phase 4: Development and Implementation):** Added provenance tagging (source = uploaded vs live) on videos and incidents inserts so
+- **2026-10-06 (Phase 4: Development and Implementation):** Implemented canonical directory containment check on file access endpoints returning HTTP 403 on malformed traversal paths.
