@@ -28,3 +28,4 @@
 - **2026-10-01 (Phase 4: Development and Implementation):** Built the FastAPI main application entry point, health endpoint (/api/health), and CORS/static setup hooks on port 8000.
 - **2026-10-03 (Phase 4: Development and Implementation):** Implemented authentication module and /api/auth/login & / register routes using bcrypt credential hashing and 720-min HS256 JWT tokens.
 - **2026-10-05 (Phase 4: Development and Implementation):** Implemented /api/videos upload/listing routes and background task execution so uploaded footage processes cleanly into database records.
+- **2026-10-06 (Phase 4: Development and Implementation):** Implemented /api/incidents query/filtering, /stats aggregation, /ack incident acknowledgement, and / evidence snapshot streaming endpoints.
