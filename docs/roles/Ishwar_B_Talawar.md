@@ -29,3 +29,4 @@
 - **2026-10-03 (Phase 4: Development and Implementation):** Implemented authentication module and /api/auth/login & / register routes using bcrypt credential hashing and 720-min HS256 JWT tokens.
 - **2026-10-05 (Phase 4: Development and Implementation):** Implemented /api/videos upload/listing routes and background task execution so uploaded footage processes cleanly into database records.
 - **2026-10-06 (Phase 4: Development and Implementation):** Implemented /api/incidents query/filtering, /stats aggregation, /ack incident acknowledgement, and / evidence snapshot streaming endpoints.
+- **2026-10-07 (Phase 4: Development and Implementation):** Started building live camera slot persistence endpoints (/ap live/cameras) managing slots CAM01 through CAM05.

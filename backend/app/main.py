@@ -72,6 +72,11 @@ def _startup() -> None:
 
     threading.Thread(target=_warm, daemon=True).start()
 
+    # Seed default five cameras on first boot
+    from .api.live import _ensure_default_cameras
+    _ensure_default_cameras()
+    log.info("Live camera slots initialized")
+
 
 def _seed_demo_users() -> None:
     """Create demo accounts if they don't already exist."""
@@ -114,10 +119,12 @@ app.mount(
 from .api.auth import router as auth_router          # noqa: E402
 from .api.videos import router as videos_router      # noqa: E402
 from .api.incidents import router as incidents_router  # noqa: E402
+from .api.live import router as live_router          # noqa: E402
 
 app.include_router(auth_router, prefix="/api/auth")
 app.include_router(videos_router, prefix="/api/videos")
 app.include_router(incidents_router, prefix="/api/incidents")
+app.include_router(live_router, prefix="/api/live")
 
 
 @app.get("/api/health")

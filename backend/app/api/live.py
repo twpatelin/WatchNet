@@ -1,0 +1,317 @@
+"""
+WatchNet — Live camera management API.
+
+REST:
+  GET    /api/live/cameras              List all configured cameras + live status
+  POST   /api/live/cameras              Create / configure a camera
+  PUT    /api/live/cameras/{cam_id}     Update camera config
+  DELETE /api/live/cameras/{cam_id}     Remove camera
+
+  POST   /api/live/cameras/{cam_id}/start    Start monitoring
+  POST   /api/live/cameras/{cam_id}/stop     Stop monitoring
+  POST   /api/live/cameras/{cam_id}/test     Test stream URL (RTSP cameras)
+
+  GET    /api/live/cameras/{cam_id}/snapshot   Latest JPEG frame (for <img> polling)
+  POST   /api/live/cameras/{cam_id}/frame      Push webcam frame from browser
+
+WebSocket:
+  WS     /api/live/cameras/{cam_id}/ws         Real-time events (status, detection, heartbeat)
+"""
+from __future__ import annotations
+
+import json
+import logging
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect, status
+from fastapi.responses import Response
+from pydantic import BaseModel
+
+from ..auth import get_current_user, require_operator
+from ..database import get_conn
+from ..core.live import (
+    get_all_cameras, start_camera, stop_camera,
+    push_webcam_frame, get_snapshot, test_stream_url,
+    subscribe, unsubscribe,
+)
+
+log = logging.getLogger("watchnet.api.live")
+router = APIRouter(tags=["live"])
+
+# ─── Default camera definitions ─────────────────────────────────────────────
+# These match the five WatchNet cameras required by the brief.
+# Only IDs and names are hardcoded; URLs are always user-configured.
+DEFAULT_CAMERAS = [
+    {"cam_id": "CAM01", "name": "WATCHNET-CAM-01", "location": "Phone 1",    "source_type": "rtsp"},
+    {"cam_id": "CAM02", "name": "WATCHNET-CAM-02", "location": "Phone 2",    "source_type": "rtsp"},
+    {"cam_id": "CAM03", "name": "WATCHNET-CAM-03", "location": "Phone 3",    "source_type": "rtsp"},
+    {"cam_id": "CAM04", "name": "WATCHNET-CAM-04", "location": "Phone 4",    "source_type": "rtsp"},
+    {"cam_id": "CAM05", "name": "WATCHNET-CAM-05", "location": "Laptop Webcam", "source_type": "webcam_push"},
+]
+
+
+def _ensure_default_cameras() -> None:
+    """Insert default camera rows on first startup if not present."""
+    with get_conn() as conn:
+        for cam in DEFAULT_CAMERAS:
+            existing = conn.execute(
+                "SELECT id FROM cameras WHERE name=?", (cam["name"],)
+            ).fetchone()
+            if existing is None:
+                conn.execute(
+                    "INSERT INTO cameras (name, location, source_type, source_url, active) VALUES (?,?,?,?,?)",
+                    (cam["name"], cam["location"], cam["source_type"], "", 1),
+                )
+
+
+# ─── Schemas ────────────────────────────────────────────────────────────────
+
+class CameraConfig(BaseModel):
+    source_url: str = ""       # RTSP / MJPEG URL for phone cameras; empty for webcam
+    location: str = ""
+    active: bool = True
+
+
+class StartRequest(BaseModel):
+    source_url: Optional[str] = None   # override DB value if provided
+
+
+# ─── Helpers ────────────────────────────────────────────────────────────────
+
+def _get_camera_row(cam_name_or_id: str):
+    """Look up camera row by name (WATCHNET-CAM-XX) or DB id."""
+    with get_conn() as conn:
+        # Try by name
+        row = conn.execute(
+            "SELECT * FROM cameras WHERE name=?", (cam_name_or_id,)
+        ).fetchone()
+        if row is None:
+            # Try by DB id
+            try:
+                row = conn.execute(
+                    "SELECT * FROM cameras WHERE id=?", (int(cam_name_or_id),)
+                ).fetchone()
+            except (ValueError, TypeError):
+                pass
+    return row
+
+
+def _cam_id_from_name(name: str) -> str:
+    """Convert 'WATCHNET-CAM-01' → 'CAM01'."""
+    return name.replace("WATCHNET-", "").replace("-", "")
+
+
+# ─── Endpoints ──────────────────────────────────────────────────────────────
+
+@router.get("/cameras")
+def list_cameras(user: dict = Depends(get_current_user)):
+    """Return all five camera definitions with their live status overlay."""
+    _ensure_default_cameras()
+    live_status = {c["cam_id"]: c for c in get_all_cameras()}
+
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT * FROM cameras ORDER BY name"
+        ).fetchall()
+
+    result = []
+    for row in rows:
+        cam_id = _cam_id_from_name(row["name"])
+        live = live_status.get(cam_id, {})
+        result.append({
+            "id": row["id"],
+            "cam_id": cam_id,
+            "name": row["name"],
+            "location": row["location"],
+            "source_type": row["source_type"],
+            "source_url": row["source_url"],
+            "active": bool(row["active"]),
+            # Live overlay
+            "running": live.get("running", False),
+            "connected": live.get("connected", False),
+            "error": live.get("error"),
+            "fps": live.get("fps", 0.0),
+            "frame_count": live.get("frame_count", 0),
+        })
+    return result
+
+
+@router.put("/cameras/{cam_name}")
+def update_camera(
+    cam_name: str,
+    cfg: CameraConfig,
+    user: dict = Depends(require_operator),
+):
+    """Update a camera's stream URL and settings."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM cameras WHERE name=?", (cam_name,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
+        conn.execute(
+            "UPDATE cameras SET source_url=?, location=?, active=? WHERE id=?",
+            (cfg.source_url.strip(), cfg.location.strip(), int(cfg.active), row["id"]),
+        )
+    return {"message": "Camera updated", "name": cam_name}
+
+
+@router.post("/cameras/{cam_name}/test")
+def test_camera_url(
+    cam_name: str,
+    user: dict = Depends(require_operator),
+):
+    """
+    Test the configured RTSP/MJPEG URL for this camera.
+    Opens the stream, reads one frame, and returns the result.
+    Does NOT start monitoring — just validates the URL.
+    """
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT source_url, source_type FROM cameras WHERE name=?", (cam_name,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
+    if row["source_type"] == "webcam_push":
+        return {"ok": True, "message": "Webcam (browser push) — no URL to test", "resolution": None}
+    if not row["source_url"]:
+        raise HTTPException(status_code=400, detail="No stream URL configured for this camera")
+
+    result = test_stream_url(row["source_url"], timeout=6.0)
+    return result
+
+
+@router.post("/cameras/{cam_name}/start")
+def start_monitoring(
+    cam_name: str,
+    req: StartRequest = StartRequest(),
+    user: dict = Depends(require_operator),
+):
+    """Start monitoring a camera. For RTSP cameras, opens the stream thread."""
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT * FROM cameras WHERE name=?", (cam_name,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
+
+    source_url = (req.source_url or row["source_url"] or "").strip()
+    source_type = row["source_type"]
+    cam_id = _cam_id_from_name(cam_name)
+
+    if source_type == "rtsp" and not source_url:
+        raise HTTPException(
+            status_code=400,
+            detail="Configure the stream URL before starting this camera.",
+        )
+
+    result = start_camera(
+        cam_id=cam_id,
+        name=cam_name,
+        source_type=source_type,
+        source_url=source_url,
+        db_camera_id=row["id"],
+    )
+    if not result["ok"]:
+        raise HTTPException(status_code=409, detail=result["error"])
+    return {"message": f"Monitoring started for {cam_name}", "cam_id": cam_id}
+
+
+@router.post("/cameras/{cam_name}/stop")
+def stop_monitoring(
+    cam_name: str,
+    user: dict = Depends(require_operator),
+):
+    cam_id = _cam_id_from_name(cam_name)
+    result = stop_camera(cam_id)
+    if not result["ok"]:
+        raise HTTPException(status_code=404, detail=result.get("error", "Camera not running"))
+    return {"message": f"Monitoring stopped for {cam_name}"}
+
+
+@router.get("/cameras/{cam_name}/snapshot")
+def get_camera_snapshot(
+    cam_name: str,
+    user: dict = Depends(get_current_user),
+):
+    """Return the latest annotated JPEG frame for this camera (for <img> polling)."""
+    cam_id = _cam_id_from_name(cam_name)
+    jpeg = get_snapshot(cam_id)
+    if jpeg is None:
+        # Return a transparent 1x1 placeholder so <img> doesn't error
+        raise HTTPException(status_code=204, detail="No snapshot available yet")
+    return Response(content=jpeg, media_type="image/jpeg",
+                    headers={"Cache-Control": "no-store"})
+
+
+@router.post("/cameras/{cam_name}/frame")
+async def receive_webcam_frame(
+    cam_name: str,
+    request: Request,
+    user: dict = Depends(get_current_user),
+):
+    """
+    Browser pushes a single JPEG frame from the laptop webcam here.
+    Called at ~0.5fps using canvas.toBlob() in the frontend.
+    """
+    body = await request.body()
+    if not body:
+        raise HTTPException(status_code=400, detail="Empty frame body")
+
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM cameras WHERE name=?", (cam_name,)
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Camera not found")
+
+    cam_id = _cam_id_from_name(cam_name)
+    events = push_webcam_frame(cam_id, body, row["id"])
+    return {"events": events, "frame_received": True}
+
+
+# ─── WebSocket ──────────────────────────────────────────────────────────────
+
+@router.websocket("/cameras/{cam_name}/ws")
+async def camera_websocket(cam_name: str, ws: WebSocket):
+    """
+    Real-time event stream for a camera.
+    Frontend connects here to receive status/detection/heartbeat messages.
+    Authentication: pass token as ?token=<jwt> query parameter.
+    """
+    import asyncio
+    from ..auth import decode_token
+
+    # Authenticate via query param (WebSocket can't send headers easily)
+    token = ws.query_params.get("token", "")
+    try:
+        decode_token(token)
+    except Exception:
+        await ws.close(code=1008)
+        return
+
+    await ws.accept()
+    cam_id = _cam_id_from_name(cam_name)
+    q = subscribe(cam_id)
+    log.info("WS client connected: cam=%s", cam_name)
+
+    try:
+        while True:
+            # Non-blocking check for new events
+            try:
+                import queue as _q
+                msg = q.get_nowait()
+                await ws.send_text(json.dumps(msg))
+            except _q.Empty:
+                pass
+
+            # Check for client disconnect (ping/pong)
+            try:
+                await asyncio.wait_for(ws.receive_text(), timeout=0.1)
+            except asyncio.TimeoutError:
+                pass
+            except WebSocketDisconnect:
+                break
+    finally:
+        unsubscribe(cam_id, q)
+        log.info("WS client disconnected: cam=%s", cam_name)
