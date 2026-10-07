@@ -1,0 +1,343 @@
+import { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  AlertTriangle, CheckCircle, Eye, Filter, RefreshCw,
+  ChevronLeft, ChevronRight, X, Loader2, Image as ImgIcon,
+  ZoomIn
+} from 'lucide-react';
+import * as API from '../api.js';
+import { ThreatBadge, SeverityBadge } from './Dashboard.jsx';
+import { useAuth, isOperator } from '../auth.jsx';
+
+const THREAT_TYPES = ['', 'fire', 'smoke', 'weapon', 'violence', 'person', 'vehicle'];
+const SEVERITIES   = ['', 'critical', 'high', 'medium', 'low'];
+
+function formatTime(sec) {
+  if (sec == null) return '—';
+  const m = Math.floor(sec / 60), s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+function formatDate(iso) {
+  if (!iso) return '—';
+  try { return new Date(iso).toLocaleString('en-IN', { hour12: true }); } catch { return iso; }
+}
+
+// ---- Evidence modal ----
+function EvidenceModal({ incident, onClose }) {
+  const [acked, setAcked] = useState(incident?.acknowledged === 1);
+  const [notes, setNotes] = useState(incident?.notes || '');
+  const [saving, setSaving] = useState(false);
+  const { user } = useAuth();
+  const canOp = isOperator(user);
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      await API.acknowledgeIncident(incident.id, notes);
+      setAcked(true);
+    } catch (err) {
+      alert(err?.response?.data?.detail || 'Failed to acknowledge.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!incident) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" onClick={onClose}>
+      <div
+        className="bg-surface border border-slate-700 rounded-2xl max-w-2xl w-full shadow-2xl max-h-[90vh] overflow-y-auto"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between p-5 border-b border-slate-700">
+          <div className="flex items-center gap-2">
+            <AlertTriangle size={18} className="text-red-400" />
+            <h3 className="text-white font-semibold">Incident #{incident.id}</h3>
+            <ThreatBadge type={incident.threat_type} />
+            <SeverityBadge sev={incident.severity} />
+          </div>
+          <button onClick={onClose} className="text-slate-400 hover:text-white">
+            <X size={20} />
+          </button>
+        </div>
+
+        {/* Evidence image */}
+        <div className="p-5">
+          {incident.evidence_path ? (
+            <div className="mb-5">
+              <p className="text-xs text-slate-400 mb-2 flex items-center gap-1">
+                <ImgIcon size={12} /> Evidence Frame (annotated)
+              </p>
+              <img
+                src={API.evidenceUrl(incident.evidence_path)}
+                alt="Evidence"
+                className="w-full rounded-lg border border-slate-700 object-contain max-h-80"
+                onError={e => {
+                  e.target.parentNode.innerHTML = '<p class="text-slate-500 text-sm text-center py-8 bg-slate-800 rounded-lg">Evidence image not found</p>';
+                }}
+              />
+            </div>
+          ) : (
+            <div className="bg-slate-800 rounded-lg p-8 text-center mb-5 text-slate-500 text-sm">
+              No evidence frame captured
+            </div>
+          )}
+
+          {/* Details grid */}
+          <div className="grid grid-cols-2 gap-3 text-sm mb-5">
+            {[
+              ['Camera', incident.camera_name],
+              ['Timestamp', formatTime(incident.timestamp_sec)],
+              ['Confidence', `${(incident.confidence * 100).toFixed(1)}%`],
+              ['Frame', `#${incident.frame_number}`],
+              ['Detected at', formatDate(incident.created_at)],
+              ['Status', incident.acknowledged ? 'Acknowledged ✓' : 'Unacknowledged'],
+            ].map(([label, val]) => (
+              <div key={label} className="bg-slate-800 rounded-lg p-3">
+                <div className="text-xs text-slate-400">{label}</div>
+                <div className="text-white font-medium mt-0.5">{val || '—'}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Acknowledge */}
+          {canOp && !acked && (
+            <div className="border border-slate-700 rounded-xl p-4">
+              <p className="text-sm text-slate-300 mb-2">Add notes and acknowledge this incident:</p>
+              <textarea
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                rows={2}
+                placeholder="Optional notes…"
+                className="w-full bg-slate-800 border border-slate-600 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-accent mb-3 resize-none"
+              />
+              <button
+                onClick={save}
+                disabled={saving}
+                className="flex items-center gap-2 bg-green-700 hover:bg-green-600 text-white text-sm px-4 py-2 rounded-lg transition-colors disabled:opacity-60"
+              >
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle size={14} />}
+                Acknowledge
+              </button>
+            </div>
+          )}
+          {acked && (
+            <div className="flex items-center gap-2 text-green-400 text-sm">
+              <CheckCircle size={16} /> Acknowledged
+              {incident.notes && <span className="text-slate-400">— {incident.notes}</span>}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---- Incident row ----
+function IncidentRow({ inc, onOpen }) {
+  return (
+    <tr
+      className="border-b border-slate-800 hover:bg-slate-800/60 cursor-pointer transition-colors"
+      onClick={() => onOpen(inc)}
+    >
+      <td className="px-4 py-3">
+        <div className="flex items-center gap-2">
+          {inc.acknowledged ? (
+            <CheckCircle size={14} className="text-green-500 flex-shrink-0" />
+          ) : (
+            <span className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0 animate-pulse" />
+          )}
+          <span className="text-slate-300 text-sm">#{inc.id}</span>
+        </div>
+      </td>
+      <td className="px-4 py-3">
+        <ThreatBadge type={inc.threat_type} />
+      </td>
+      <td className="px-4 py-3">
+        <SeverityBadge sev={inc.severity} />
+      </td>
+      <td className="px-4 py-3 text-slate-300 text-sm">{inc.camera_name || '—'}</td>
+      <td className="px-4 py-3 text-slate-400 text-sm">{formatTime(inc.timestamp_sec)}</td>
+      <td className="px-4 py-3 text-slate-400 text-sm">{(inc.confidence * 100).toFixed(0)}%</td>
+      <td className="px-4 py-3 text-slate-500 text-xs">{formatDate(inc.created_at)}</td>
+      <td className="px-4 py-3">
+        {inc.thumbnail_path && (
+          <img
+            src={API.thumbnailUrl(inc.thumbnail_path)}
+            alt="thumb"
+            className="w-12 h-8 object-cover rounded border border-slate-700"
+            onError={e => { e.target.style.display = 'none'; }}
+          />
+        )}
+      </td>
+      <td className="px-4 py-3">
+        <button className="text-slate-400 hover:text-accent">
+          <ZoomIn size={15} />
+        </button>
+      </td>
+    </tr>
+  );
+}
+
+// ---- Main IncidentList ----
+export default function IncidentList() {
+  const [incidents, setIncidents] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [selected, setSelected] = useState(null);
+  const [filters, setFilters] = useState({
+    threat_type: '', severity: '', acknowledged: '',
+  });
+  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 20;
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = {
+        limit: PAGE_SIZE,
+        offset: page * PAGE_SIZE,
+      };
+      if (filters.threat_type) params.threat_type = filters.threat_type;
+      if (filters.severity)    params.severity    = filters.severity;
+      if (filters.acknowledged !== '') params.acknowledged = filters.acknowledged === 'true';
+      const data = await API.listIncidents(params);
+      setIncidents(data.items || []);
+      setTotal(data.total || 0);
+    } catch (err) {
+      console.error('Failed to load incidents', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [filters, page]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const totalPages = Math.ceil(total / PAGE_SIZE);
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl font-bold text-white">Incident History</h2>
+          <p className="text-slate-400 text-sm mt-1">{total} total incidents</p>
+        </div>
+        <button
+          onClick={load}
+          disabled={loading}
+          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white border border-slate-700 rounded-lg px-3 py-2"
+        >
+          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="bg-surface border border-slate-700 rounded-xl px-4 py-3 flex items-center gap-3 flex-wrap">
+        <Filter size={14} className="text-slate-400" />
+        <select
+          value={filters.threat_type}
+          onChange={e => { setFilters(f => ({ ...f, threat_type: e.target.value })); setPage(0); }}
+          className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
+        >
+          {THREAT_TYPES.map(t => (
+            <option key={t} value={t}>{t ? t.charAt(0).toUpperCase() + t.slice(1) : 'All Threats'}</option>
+          ))}
+        </select>
+        <select
+          value={filters.severity}
+          onChange={e => { setFilters(f => ({ ...f, severity: e.target.value })); setPage(0); }}
+          className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
+        >
+          {SEVERITIES.map(s => (
+            <option key={s} value={s}>{s ? s.charAt(0).toUpperCase() + s.slice(1) : 'All Severities'}</option>
+          ))}
+        </select>
+        <select
+          value={filters.acknowledged}
+          onChange={e => { setFilters(f => ({ ...f, acknowledged: e.target.value })); setPage(0); }}
+          className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
+        >
+          <option value="">All Status</option>
+          <option value="false">Unacknowledged</option>
+          <option value="true">Acknowledged</option>
+        </select>
+        {(filters.threat_type || filters.severity || filters.acknowledged) && (
+          <button
+            onClick={() => { setFilters({ threat_type: '', severity: '', acknowledged: '' }); setPage(0); }}
+            className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
+          >
+            <X size={12} /> Clear
+          </button>
+        )}
+      </div>
+
+      {/* Table */}
+      <div className="bg-surface border border-slate-700 rounded-xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead className="border-b border-slate-700">
+              <tr className="text-left text-xs text-slate-400">
+                {['ID', 'Threat', 'Severity', 'Camera', 'Time', 'Conf.', 'Detected At', 'Frame', ''].map(h => (
+                  <th key={h} className="px-4 py-3 font-medium">{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr><td colSpan={9} className="text-center py-12">
+                  <Loader2 size={22} className="text-accent animate-spin mx-auto mb-2" />
+                  <p className="text-slate-400 text-sm">Loading incidents…</p>
+                </td></tr>
+              ) : incidents.length === 0 ? (
+                <tr><td colSpan={9} className="text-center py-14">
+                  <CheckCircle size={28} className="text-green-600 mx-auto mb-2" />
+                  <p className="text-slate-400 text-sm">No incidents found.</p>
+                  <p className="text-slate-500 text-xs mt-1">
+                    {Object.values(filters).some(Boolean)
+                      ? 'Try clearing the filters.'
+                      : 'Upload and process a video to begin detection.'}
+                  </p>
+                </td></tr>
+              ) : (
+                incidents.map(inc => (
+                  <IncidentRow key={inc.id} inc={inc} onOpen={setSelected} />
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Pagination */}
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-slate-700">
+            <span className="text-xs text-slate-400">
+              Page {page + 1} of {totalPages} &nbsp;·&nbsp; {total} incidents
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+                disabled={page === 0}
+                className="p-1.5 rounded border border-slate-700 text-slate-400 hover:text-white disabled:opacity-40"
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <button
+                onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                disabled={page >= totalPages - 1}
+                className="p-1.5 rounded border border-slate-700 text-slate-400 hover:text-white disabled:opacity-40"
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Evidence modal */}
+      {selected && (
+        <EvidenceModal incident={selected} onClose={() => setSelected(null)} />
+      )}
+    </div>
+  );
+}
