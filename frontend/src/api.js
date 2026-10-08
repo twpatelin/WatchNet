@@ -64,3 +64,41 @@ export const acknowledgeIncident = (id, notes = '') =>
 // ---- URL helpers ----
 export const evidenceUrl = (path) => path ? `/${path}` : null;
 export const thumbnailUrl = (path) => path ? `/${path}` : null;
+
+// ---- Live Cameras ----
+export const listCameras = () =>
+  api.get('/live/cameras').then(r => r.data);
+
+export const updateCamera = (camName, cfg) =>
+  api.put(`/live/cameras/${camName}`, cfg).then(r => r.data);
+
+export const testCamera = (camName) =>
+  api.post(`/live/cameras/${camName}/test`).then(r => r.data);
+
+export const startCamera = (camName, sourceUrl) =>
+  api.post(`/live/cameras/${camName}/start`, { source_url: sourceUrl }).then(r => r.data);
+
+export const stopCamera = (camName) =>
+  api.post(`/live/cameras/${camName}/stop`).then(r => r.data);
+
+export const snapshotUrl = (camName) => `/api/live/cameras/${camName}/snapshot`;
+
+/** Build a WebSocket URL for the live event stream. */
+export const cameraWsUrl = (camName) => {
+  const token = localStorage.getItem('watchnet_token') || '';
+  const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
+  return `${proto}://${window.location.host}/api/live/cameras/${camName}/ws?token=${token}`;
+};
+
+/** POST raw JPEG bytes for the laptop webcam push. */
+export const pushWebcamFrame = (camName, jpegBlob) => {
+  const token = localStorage.getItem('watchnet_token') || '';
+  return fetch(`/api/live/cameras/${camName}/frame`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'image/jpeg',
+      'Authorization': `Bearer ${token}`,
+    },
+    body: jpegBlob,
+  }).then(r => r.ok ? r.json() : Promise.reject(r.statusText));
+};
