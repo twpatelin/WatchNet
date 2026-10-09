@@ -31,3 +31,4 @@
 - **2026-10-06 (Phase 4: Development and Implementation):** Implemented canonical directory containment check on file access endpoints returning HTTP 403 on malformed traversal paths.
 - **2026-10-07 (Phase 4: Development and Implementation):** Implemented initial EventVideoRecorder class managing per-camera frame deques for circular 3.5-second pre-event buffering.
 - **2026-10-08 (Phase 4: Development and Implementation):** Added 2-worker background thread pool to EventVideoRecorder writing post-trigger 4.5 s frames with H.264 -> MP4V -> VP80 fallback.
+- **2026-10-09 (Phase 4: Development and Implementation):** Built the >= 2048 MB automatic clip pruning cleanup routine trimming oldest evidence videos down to 85% budget safely.
