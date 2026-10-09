@@ -31,3 +31,4 @@
 - **2026-10-06 (Phase 4: Development and Implementation):** Added OpenCV CLAHE low-light histogram normalization triggered automatically whenever average frame luma drops below 75.0.
 - **2026-10-07 (Phase 4: Development and Implementation):** Trained and evaluated lightweight indoor fire/smoke YOLOv8n candidate weights (fire_smoke_yolov8n.pt) using curated flame clips and indoor negatives.
 - **2026-10-08 (Phase 4: Development and Implementation):** Integrated yolov8n-pose.pt 17-keypoint skeletal estimation and began implementing torso inclination calculation (Eq. 3.1 inside threat engine.
+- **2026-10-09 (Phase 4: Development and Implementation):** Added ankle-to-hip vertical clearance rule (ankle_y -hip_y <= 0.18h), aspect ratio gate (> 1.30), and 2-hit 4.0 s confirmation window to Fall Detection.
