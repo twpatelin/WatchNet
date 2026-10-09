@@ -1,79 +1,93 @@
 /**
- * WatchNet — Live Monitoring Page
+ * WatchNet — Live Camera Surveillance & Threat Monitoring
  *
- * Architecture:
- *   WATCHNET-CAM-01 … 04  →  Android phones streaming via IP Webcam (MJPEG)
- *                              Frontend polls /api/live/cameras/{name}/snapshot
- *                              which the backend reads from the phone's stream URL.
+ * Supports:
+ *   WATCHNET-CAM-01 to 04: Android phones running IP Webcam (MJPEG / RTSP)
+ *   WATCHNET-CAM-05: Laptop built-in webcam via browser getUserMedia + YOLO AI push
  *
- *   WATCHNET-CAM-05        →  Laptop built-in webcam via getUserMedia.
- *                              Canvas captures frames at ~1fps and POSTs JPEG to
- *                              /api/live/cameras/{name}/frame for YOLO detection.
- *
- *   WebSocket /api/live/cameras/{name}/ws  →  real-time status + detection events.
+ * Real-time Features:
+ *   - Smooth MJPEG streaming (/stream) with snapshot fallback (/snapshot)
+ *   - Real-time Threat Engine overlays (Perimeter Intrusion, Weapons, Flame, Loitering, Crowd)
+ *   - Audio alert chime toggle for security evaluations
+ *   - Stream URL auto-normalization & live testing
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Camera, Wifi, WifiOff, Play, Square, Settings, AlertTriangle,
-  CheckCircle, XCircle, RefreshCw, Eye, Loader
+  CheckCircle, XCircle, RefreshCw, Eye, Loader, Volume2, VolumeX, ShieldAlert
 } from 'lucide-react';
 import { useAuth, isOperator } from '../auth.jsx';
 import * as API from '../api.js';
 
-// ─── Camera definitions ───────────────────────────────────────────────────
+// ─── Camera Definitions ───────────────────────────────────────────────────
 const CAMERAS = [
-  { name: 'WATCHNET-CAM-01', label: 'Phone 1',       type: 'rtsp',        slot: 1 },
-  { name: 'WATCHNET-CAM-02', label: 'Phone 2',       type: 'rtsp',        slot: 2 },
-  { name: 'WATCHNET-CAM-03', label: 'Phone 3',       type: 'rtsp',        slot: 3 },
-  { name: 'WATCHNET-CAM-04', label: 'Phone 4',       type: 'rtsp',        slot: 4 },
-  { name: 'WATCHNET-CAM-05', label: 'Laptop Webcam', type: 'webcam_push', slot: 5 },
+  { name: 'WATCHNET-CAM-01', label: 'Phone 1 (Hotspot / Primary)', type: 'rtsp',        slot: 1 },
+  { name: 'WATCHNET-CAM-02', label: 'Phone 2 (Network Camera)',    type: 'rtsp',        slot: 2 },
+  { name: 'WATCHNET-CAM-03', label: 'Phone 3 (Network Camera)',    type: 'rtsp',        slot: 3 },
+  { name: 'WATCHNET-CAM-04', label: 'Phone 4 (Network Camera)',    type: 'rtsp',        slot: 4 },
+  { name: 'WATCHNET-CAM-05', label: 'Laptop Built-in Webcam',      type: 'webcam_push', slot: 5 },
 ];
 
-// ─── Severity colours ─────────────────────────────────────────────────────
-const SEV = {
-  critical: 'bg-red-600',
-  high:     'bg-orange-500',
-  medium:   'bg-yellow-500 text-black',
-  low:      'bg-blue-500',
+const SEVERITY_STYLES = {
+  critical: 'bg-red-600 text-white border-red-400',
+  high:     'bg-orange-500 text-white border-orange-300',
+  medium:   'bg-amber-500 text-black border-amber-300',
+  low:      'bg-blue-600 text-white border-blue-400',
 };
 
-// ─── Per-camera hook ──────────────────────────────────────────────────────
-function useCameraState(camMeta, dbCameras) {
-  const db = dbCameras.find(c => c.name === camMeta.name) || {};
+// ─── Web Audio Security Alert Chime ─────────────────────────────────────────
+function playSecurityChime() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
 
-  const [running,   setRunning]   = useState(db.running   ?? false);
-  const [connected, setConnected] = useState(db.connected ?? false);
-  const [error,     setError]     = useState(db.error     ?? null);
-  const [fps,       setFps]       = useState(0);
-  const [events,    setEvents]    = useState([]);   // recent detections
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(880, ctx.currentTime);         // A5
+    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.15); // E5
 
-  const addEvent = useCallback((ev) => {
-    setEvents(prev => [ev, ...prev].slice(0, 8));
-  }, []);
+    gain.gain.setValueAtTime(0.18, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.40);
 
-  return { running, setRunning, connected, setConnected, error, setError, fps, setFps, events, addEvent };
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start();
+    osc.stop(ctx.currentTime + 0.40);
+  } catch {
+    // Audio context may be restricted by browser policy until user interacts
+  }
 }
 
-// ─── Main component ───────────────────────────────────────────────────────
+// ─── Main Live Monitoring Page ─────────────────────────────────────────────
 export default function LiveMonitor() {
   const { user } = useAuth();
   const canEdit = isOperator(user);
 
   const [dbCameras, setDbCameras] = useState([]);
-  const [loading,   setLoading]   = useState(true);
+  const [loading, setLoading] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(true);
 
   const fetchCameras = useCallback(async () => {
     try {
       const data = await API.listCameras();
       setDbCameras(data);
     } catch (e) {
-      console.error('Failed to load cameras:', e);
+      console.error('Failed to load camera registry:', e);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  useEffect(() => { fetchCameras(); }, [fetchCameras]);
+  useEffect(() => {
+    fetchCameras();
+  }, [fetchCameras]);
+
+  const onGlobalThreatAlert = useCallback((threat) => {
+    if (soundEnabled && threat.severity && threat.severity !== 'low') {
+      playSecurityChime();
+    }
+  }, [soundEnabled]);
 
   if (loading) {
     return (
@@ -83,34 +97,46 @@ export default function LiveMonitor() {
     );
   }
 
+  const activeCount = dbCameras.filter(c => c.running).length;
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      {/* Page Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
         <div>
           <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
             <Camera size={22} className="text-accent" />
-            Live Monitoring
+            Live Surveillance &amp; AI Threat Monitoring
           </h2>
-          <p className="text-slate-400 text-sm mt-1">
-            {CAMERAS.length} camera sources — {dbCameras.filter(c => c.running).length} active
+          <p className="text-slate-400 text-xs mt-1">
+            5 surveillance channels — {activeCount} cameras active. AI engine evaluating security perimeter, weapons, and fire anomalies.
           </p>
         </div>
-        <button
-          onClick={fetchCameras}
-          className="btn-secondary flex items-center gap-1 text-sm"
-        >
-          <RefreshCw size={14} /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setSoundEnabled(!soundEnabled)}
+            className={`btn-secondary text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg border ${
+              soundEnabled ? 'text-green-400 border-green-800/60' : 'text-slate-400 border-slate-700'
+            }`}
+            title="Toggle audio alert chime on threat detection"
+          >
+            {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
+            Audio Alarm: {soundEnabled ? 'ON' : 'MUTED'}
+          </button>
+          <button
+            onClick={fetchCameras}
+            className="btn-secondary flex items-center gap-1 text-xs px-3 py-1.5"
+          >
+            <RefreshCw size={13} /> Refresh
+          </button>
+        </div>
       </div>
 
-      {/* Setup notice (shown until cameras are configured) */}
-      {dbCameras.every(c => !c.source_url && c.source_type !== 'webcam_push') && (
-        <SetupBanner />
-      )}
+      {/* Setup Guide Banner */}
+      <SetupBanner dbCameras={dbCameras} />
 
-      {/* Camera grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+      {/* 5-Camera Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
         {CAMERAS.map(cam => (
           <CameraCard
             key={cam.name}
@@ -118,51 +144,70 @@ export default function LiveMonitor() {
             dbCamera={dbCameras.find(c => c.name === cam.name) || {}}
             canEdit={canEdit}
             onRefresh={fetchCameras}
+            onThreatDetected={onGlobalThreatAlert}
           />
         ))}
       </div>
 
+      {/* Detailed IP Webcam & Hotspot Instructions */}
       <IPWebcamGuide />
     </div>
   );
 }
 
-// ─── Setup banner ─────────────────────────────────────────────────────────
-function SetupBanner() {
+// ─── Setup Banner ─────────────────────────────────────────────────────────
+function SetupBanner({ dbCameras }) {
+  const allUnconfigured = dbCameras
+    .filter(c => c.source_type === 'rtsp')
+    .every(c => !c.source_url);
+
+  if (!allUnconfigured) return null;
+
   return (
-    <div className="rounded-lg border border-yellow-600/40 bg-yellow-900/20 p-4 text-sm text-yellow-300">
-      <p className="font-semibold mb-1">Configure your cameras to start monitoring</p>
-      <ol className="list-decimal list-inside space-y-1 text-yellow-200/80">
-        <li>Install <strong>IP Webcam</strong> (by Pavel Khlebovich) on each Android phone.</li>
-        <li>Start the server in the app and note the URL shown (e.g. <code>http://192.168.x.x:8080</code>).</li>
-        <li>Click the gear icon on each camera card below and enter <code>http://&lt;phone-ip&gt;:8080/video</code>.</li>
-        <li>Click <strong>Test</strong> to verify the connection, then <strong>Start</strong>.</li>
-        <li>For the laptop webcam (CAM-05) — just click <strong>Start</strong> and allow browser camera access.</li>
+    <div className="rounded-xl border border-yellow-600/40 bg-yellow-950/20 p-4 text-sm text-yellow-200">
+      <div className="flex items-center gap-2 font-semibold text-yellow-300 mb-1.5">
+        <ShieldAlert size={16} /> Quick Camera Setup Checklist
+      </div>
+      <ol className="list-decimal list-inside space-y-1 text-xs text-yellow-200/90 leading-relaxed">
+        <li><strong>Laptop Webcam (CAM-05):</strong> Ready immediately. Click <strong>Start</strong> on the CAM-05 card and grant browser permission.</li>
+        <li><strong>Android Phones (CAM-01 to 04):</strong> Install <strong>IP Webcam</strong> (by Pavel Khlebovich) from Google Play.</li>
+        <li>Connect laptop and all phones to the same mobile hotspot / Wi-Fi network.</li>
+        <li>In IP Webcam, tap <strong>Start server</strong>. Note the displayed IP (e.g. <code>http://192.168.43.120:8080</code>).</li>
+        <li>Click ⚙️ on the phone camera card, paste <code>http://&lt;phone-ip&gt;:8080/video</code>, click <strong>Test Connection</strong>, then <strong>Save &amp; Start</strong>.</li>
       </ol>
     </div>
   );
 }
 
-// ─── CameraCard ───────────────────────────────────────────────────────────
-function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
-  const [running,    setRunning]    = useState(dbCamera.running   ?? false);
-  const [connected,  setConnected]  = useState(dbCamera.connected ?? false);
-  const [error,      setError]      = useState(dbCamera.error     ?? null);
-  const [fps,        setFps]        = useState(dbCamera.fps       ?? 0);
-  const [events,     setEvents]     = useState([]);
+// ─── CameraCard Component ──────────────────────────────────────────────────
+function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected }) {
+  const isWebcam = camMeta.type === 'webcam_push';
+
+  const [status, setStatus] = useState('idle'); // 'idle' | 'connecting' | 'live' | 'error'
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [fps, setFps] = useState(0);
+  const [events, setEvents] = useState([]);
   const [showConfig, setShowConfig] = useState(false);
-  const [sourceUrl,  setSourceUrl]  = useState(dbCamera.source_url ?? '');
-  const [testing,    setTesting]    = useState(false);
+  const [sourceUrl, setSourceUrl] = useState(dbCamera.source_url ?? '');
+  const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
+  const [useStream, setUseStream] = useState(true);
 
-  const wsRef        = useRef(null);
-  const snapshotRef  = useRef(null);   // <img> element for RTSP cameras
-  const snapshotTimer = useRef(null);
+  const wsRef = useRef(null);
+  const imgRef = useRef(null);
+  const pollTimer = useRef(null);
+  const isRunningRef = useRef(false);
 
-  // ── WebSocket connection ─────────────────────────────────────────────
+  const running = status !== 'idle';
+  const isLive = status === 'live';
+
+  // ── WebSocket Event Listener ──────────────────────────────────────────
   const connectWs = useCallback(() => {
-    if (wsRef.current) wsRef.current.close();
+    if (wsRef.current) {
+      wsRef.current.onclose = null;
+      wsRef.current.close();
+    }
     const url = API.cameraWsUrl(camMeta.name);
     const ws = new WebSocket(url);
     wsRef.current = ws;
@@ -171,53 +216,60 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
       try {
         const msg = JSON.parse(e.data);
         if (msg.type === 'status') {
-          setConnected(msg.connected);
-          setError(msg.error || null);
+          if (msg.connected) {
+            setStatus('live');
+            setErrorMsg(null);
+          } else if (!isWebcam) {
+            setStatus(isRunningRef.current ? 'connecting' : 'idle');
+            if (msg.error) setErrorMsg(msg.error);
+          }
         } else if (msg.type === 'heartbeat') {
-          setFps(msg.fps || 0);
-          setConnected(true);
-          setError(null);
+          if (!isWebcam) setFps(msg.fps || 0);
+          setStatus('live');
+          setErrorMsg(null);
         } else if (msg.type === 'detection') {
-          setEvents(prev => [msg, ...prev].slice(0, 6));
+          setEvents(prev => [msg, ...prev].slice(0, 5));
+          onThreatDetected?.(msg);
         }
-      } catch { /* ignore malformed */ }
+      } catch {
+        // Ignore parse error
+      }
     };
 
     ws.onerror = () => { ws.close(); };
     ws.onclose = () => {
-      // Reconnect after 4s if camera is still running
-      if (running) setTimeout(connectWs, 4000);
-    };
-  }, [camMeta.name, running]);
-
-  // ── Snapshot polling (RTSP cameras only) ────────────────────────────
-  const startSnapshotPoll = useCallback(() => {
-    if (camMeta.type !== 'rtsp') return;
-    snapshotTimer.current = setInterval(() => {
-      if (snapshotRef.current) {
-        // Cache-bust so the browser fetches fresh
-        snapshotRef.current.src =
-          `${API.snapshotUrl(camMeta.name)}?t=${Date.now()}`;
+      if (isRunningRef.current) {
+        setTimeout(connectWs, 3500);
       }
-    }, 1000);
-  }, [camMeta.name, camMeta.type]);
+    };
+  }, [camMeta.name, isWebcam, onThreatDetected]);
 
-  const stopSnapshotPoll = useCallback(() => {
-    clearInterval(snapshotTimer.current);
+  // ── Fallback Snapshot Polling ──────────────────────────────────────────
+  const startPolling = useCallback(() => {
+    if (pollTimer.current) clearInterval(pollTimer.current);
+    pollTimer.current = setInterval(() => {
+      if (imgRef.current && isRunningRef.current) {
+        imgRef.current.src = `${API.snapshotUrl(camMeta.name)}&_t=${Date.now()}`;
+      }
+    }, 1200);
+  }, [camMeta.name]);
+
+  const stopPolling = useCallback(() => {
+    if (pollTimer.current) {
+      clearInterval(pollTimer.current);
+      pollTimer.current = null;
+    }
   }, []);
 
   useEffect(() => {
-    if (running) {
-      connectWs();
-      startSnapshotPoll();
-    }
     return () => {
+      isRunningRef.current = false;
       wsRef.current?.close();
-      stopSnapshotPoll();
+      stopPolling();
     };
-  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stopPolling]);
 
-  // ── Actions ──────────────────────────────────────────────────────────
+  // ── Action Handlers ────────────────────────────────────────────────────
   const handleTest = async () => {
     setTesting(true);
     setTestResult(null);
@@ -225,6 +277,9 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
       await API.updateCamera(camMeta.name, { source_url: sourceUrl });
       const res = await API.testCamera(camMeta.name);
       setTestResult(res);
+      if (res.active_url && res.active_url !== sourceUrl) {
+        setSourceUrl(res.active_url);
+      }
     } catch (e) {
       setTestResult({ ok: false, error: e?.response?.data?.detail || String(e) });
     } finally {
@@ -236,6 +291,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
     try {
       await API.updateCamera(camMeta.name, { source_url: sourceUrl });
       setShowConfig(false);
+      setTestResult(null);
       onRefresh();
     } catch (e) {
       alert('Save failed: ' + (e?.response?.data?.detail || e.message));
@@ -244,12 +300,19 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
 
   const handleStart = async () => {
     setActionBusy(true);
+    setEvents([]);
     try {
       await API.startCamera(camMeta.name, sourceUrl || undefined);
-      setRunning(true);
-      setError(null);
+      isRunningRef.current = true;
+      setStatus(isWebcam ? 'live' : 'connecting');
+      setErrorMsg(null);
+      connectWs();
+      if (!isWebcam && !useStream) {
+        startPolling();
+      }
     } catch (e) {
-      setError(e?.response?.data?.detail || 'Failed to start');
+      setStatus('error');
+      setErrorMsg(e?.response?.data?.detail || 'Failed to start camera');
     } finally {
       setActionBusy(false);
     }
@@ -257,47 +320,50 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
 
   const handleStop = async () => {
     setActionBusy(true);
+    isRunningRef.current = false;
     try {
       await API.stopCamera(camMeta.name);
-      setRunning(false);
-      setConnected(false);
-      setError(null);
-      wsRef.current?.close();
-      stopSnapshotPoll();
-    } catch (e) {
-      setError(e?.response?.data?.detail || 'Failed to stop');
-    } finally {
-      setActionBusy(false);
+    } catch {
+      // Best effort
     }
+    wsRef.current?.close();
+    stopPolling();
+    setStatus('idle');
+    setErrorMsg(null);
+    setActionBusy(false);
   };
 
-  // ── Status indicator ─────────────────────────────────────────────────
-  const statusIcon = !running
-    ? <span className="flex items-center gap-1 text-slate-500 text-xs"><WifiOff size={12}/> Idle</span>
-    : connected
-      ? <span className="flex items-center gap-1 text-green-400 text-xs"><Wifi size={12}/> Live {fps > 0 && `· ${fps}fps`}</span>
-      : <span className="flex items-center gap-1 text-yellow-400 text-xs"><Loader size={12} className="animate-spin"/> Connecting…</span>;
+  // Status visual badge
+  const statusBadge = {
+    idle:       <span className="flex items-center gap-1.5 text-slate-500 text-xs font-medium"><WifiOff size={13}/> Idle</span>,
+    connecting: <span className="flex items-center gap-1.5 text-amber-400 text-xs font-medium"><Loader size={13} className="animate-spin"/> Connecting…</span>,
+    live:       <span className="flex items-center gap-1.5 text-green-400 text-xs font-semibold"><span className="w-2 h-2 rounded-full bg-green-400 animate-pulse inline-block"/> Live {fps > 0 ? `(${fps} fps)` : ''}</span>,
+    error:      <span className="flex items-center gap-1.5 text-red-400 text-xs font-medium"><XCircle size={13}/> Offline</span>,
+  }[status];
+
+  const cardBorder = isLive ? 'border-green-600/50 shadow-green-950/20'
+                   : status === 'connecting' ? 'border-amber-600/40'
+                   : status === 'error' ? 'border-red-600/40'
+                   : 'border-slate-800';
 
   return (
-    <div className={`rounded-xl border bg-card overflow-hidden flex flex-col
-      ${running && connected ? 'border-green-600/50' : running ? 'border-yellow-600/40' : 'border-slate-700'}`}>
-
-      {/* Card header */}
-      <div className="flex items-center justify-between px-3 py-2 bg-slate-800/60">
+    <div className={`rounded-xl border bg-slate-900/90 overflow-hidden flex flex-col shadow-lg transition-all ${cardBorder}`}>
+      {/* Header */}
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-800/80 border-b border-slate-800">
         <div className="flex items-center gap-2">
-          <Camera size={15} className={running && connected ? 'text-green-400' : 'text-slate-500'} />
+          <Camera size={16} className={isLive ? 'text-green-400' : 'text-slate-400'} />
           <div>
-            <p className="text-slate-100 text-sm font-semibold leading-none">{camMeta.name}</p>
-            <p className="text-slate-400 text-xs">{camMeta.label}</p>
+            <p className="text-slate-100 text-sm font-semibold tracking-wide leading-none">{camMeta.name}</p>
+            <p className="text-slate-400 text-xs mt-0.5">{camMeta.label}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {statusIcon}
-          {canEdit && (
+        <div className="flex items-center gap-2.5">
+          {statusBadge}
+          {canEdit && !isWebcam && (
             <button
-              onClick={() => { setShowConfig(s => !s); setTestResult(null); }}
-              className="p-1 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition"
-              title="Configure stream URL"
+              onClick={() => { setShowConfig(!showConfig); setTestResult(null); }}
+              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+              title="Camera Stream Configuration"
             >
               <Settings size={14} />
             </button>
@@ -305,128 +371,172 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
         </div>
       </div>
 
-      {/* Config panel */}
-      {showConfig && (
-        <div className="px-3 py-2 border-b border-slate-700 bg-slate-900/50 space-y-2 text-sm">
-          {camMeta.type === 'rtsp' ? (
-            <>
-              <label className="block text-slate-300 text-xs mb-1">
-                Stream URL <span className="text-slate-500">(from IP Webcam app)</span>
-              </label>
-              <input
-                className="w-full bg-slate-800 border border-slate-600 rounded px-2 py-1 text-slate-100
-                           text-xs focus:outline-none focus:border-accent"
-                placeholder="http://192.168.x.x:8080/video"
-                value={sourceUrl}
-                onChange={e => { setSourceUrl(e.target.value); setTestResult(null); }}
-              />
-              <div className="flex gap-2">
-                <button
-                  onClick={handleTest}
-                  disabled={testing || !sourceUrl}
-                  className="btn-secondary text-xs flex items-center gap-1 disabled:opacity-40"
-                >
-                  {testing ? <Loader size={11} className="animate-spin"/> : <Eye size={11}/>}
-                  {testing ? 'Testing…' : 'Test'}
-                </button>
-                <button onClick={handleSaveUrl} className="btn-primary text-xs">Save</button>
-                <button onClick={() => setShowConfig(false)} className="btn-secondary text-xs">Cancel</button>
-              </div>
-
-              {testResult && (
-                <div className={`text-xs rounded px-2 py-1 flex items-center gap-1
-                  ${testResult.ok ? 'bg-green-900/40 text-green-300' : 'bg-red-900/40 text-red-300'}`}>
-                  {testResult.ok
-                    ? <><CheckCircle size={11}/> Connected! {testResult.resolution && `${testResult.resolution[0]}×${testResult.resolution[1]}`}</>
-                    : <><XCircle size={11}/> {testResult.error}</>}
-                </div>
-              )}
-            </>
-          ) : (
-            <p className="text-slate-400 text-xs">
-              Laptop webcam — no URL needed. Click <strong>Start</strong> and allow camera access when prompted.
+      {/* Stream Config Drawer */}
+      {showConfig && !isWebcam && (
+        <div className="px-3.5 py-3 border-b border-slate-700/80 bg-slate-950/70 space-y-2.5 text-xs">
+          <div>
+            <label className="block text-slate-300 font-medium mb-1">
+              Stream URL <span className="text-slate-500">(from IP Webcam app)</span>
+            </label>
+            <input
+              type="text"
+              className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono text-xs focus:outline-none focus:border-accent"
+              placeholder="http://192.168.43.120:8080/video"
+              value={sourceUrl}
+              onChange={e => { setSourceUrl(e.target.value); setTestResult(null); }}
+            />
+            <p className="text-slate-500 text-[11px] mt-1">
+              Supported endpoints: <code>/video</code> (MJPEG) or <code>/videofeed</code>
             </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleTest}
+              disabled={testing || !sourceUrl}
+              className="btn-secondary text-xs flex items-center gap-1.5 px-3 py-1 disabled:opacity-40"
+            >
+              {testing ? <Loader size={12} className="animate-spin" /> : <Eye size={12} />}
+              {testing ? 'Testing…' : 'Test Connection'}
+            </button>
+            <button onClick={handleSaveUrl} className="btn-primary text-xs px-3 py-1">Save</button>
+            <button onClick={() => setShowConfig(false)} className="btn-secondary text-xs px-3 py-1">Cancel</button>
+          </div>
+
+          {testResult && (
+            <div className={`p-2 rounded-lg text-xs flex items-start gap-1.5 border ${
+              testResult.ok ? 'bg-green-950/40 text-green-300 border-green-800/40' : 'bg-red-950/40 text-red-300 border-red-800/40'
+            }`}>
+              {testResult.ok ? (
+                <>
+                  <CheckCircle size={13} className="shrink-0 mt-0.5 text-green-400" />
+                  <span>Stream verified! Resolution: {testResult.resolution?.[0]}x{testResult.resolution?.[1]} px</span>
+                </>
+              ) : (
+                <>
+                  <XCircle size={13} className="shrink-0 mt-0.5 text-red-400" />
+                  <span>{testResult.error}</span>
+                </>
+              )}
+            </div>
           )}
         </div>
       )}
 
-      {/* Error banner */}
-      {error && (
-        <div className="px-3 py-1 bg-red-900/30 text-red-300 text-xs flex items-center gap-1">
-          <XCircle size={11}/> {error}
+      {/* Error Message Strip */}
+      {errorMsg && (
+        <div className="px-3 py-1.5 bg-red-950/50 text-red-300 text-xs flex items-start gap-1.5 border-b border-red-900/40">
+          <AlertTriangle size={13} className="shrink-0 mt-0.5 text-red-400" />
+          <span className="leading-tight">{errorMsg}</span>
         </div>
       )}
 
-      {/* Video feed */}
-      <div className="relative bg-black aspect-video flex items-center justify-center">
-        {camMeta.type === 'webcam_push' ? (
-          <WebcamFeed camName={camMeta.name} running={running} />
-        ) : (
-          running ? (
+      {/* Video Stream Screen */}
+      <div className="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
+        {isWebcam ? (
+          <WebcamFeed
+            camName={camMeta.name}
+            running={running}
+            onActive={() => { setStatus('live'); setErrorMsg(null); }}
+            onError={(msg) => { setStatus('error'); setErrorMsg(msg); }}
+          />
+        ) : running ? (
+          useStream ? (
             <img
-              ref={snapshotRef}
-              alt={`${camMeta.name} feed`}
+              src={API.streamUrl(camMeta.name)}
+              alt={`${camMeta.name} Stream`}
               className="w-full h-full object-contain"
-              onError={() => { /* retry handled by poll interval */ }}
+              onError={() => {
+                // If streaming response drops, toggle to snapshot polling fallback
+                setUseStream(false);
+                startPolling();
+              }}
             />
           ) : (
-            <div className="flex flex-col items-center gap-2 text-slate-600">
-              <Camera size={36} />
-              <span className="text-xs">Not monitoring</span>
-            </div>
+            <img
+              ref={imgRef}
+              src={API.snapshotUrl(camMeta.name)}
+              alt={`${camMeta.name} Snapshot`}
+              className="w-full h-full object-contain"
+              onError={() => { /* Handled by interval */ }}
+            />
           )
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-slate-600">
+            <Camera size={36} className="opacity-40" />
+            <span className="text-xs font-mono uppercase tracking-widest text-slate-500">Camera Standby</span>
+          </div>
         )}
 
-        {/* Detection overlay badge */}
+        {/* Live Active Threat Overlay Tag */}
         {events.length > 0 && events[0].type === 'detection' && (
-          <div className="absolute top-2 left-2">
-            <span className={`text-xs px-2 py-0.5 rounded font-bold uppercase
-              ${SEV[events[0].severity] || 'bg-slate-600'} text-white`}>
-              {events[0].threat_type} {Math.round(events[0].confidence * 100)}%
+          <div className="absolute top-2.5 left-2.5 z-10 animate-bounce">
+            <span className={`text-[11px] px-2.5 py-1 rounded-md font-bold uppercase tracking-wide border shadow-lg ${
+              SEVERITY_STYLES[events[0].severity] || 'bg-red-600 text-white border-red-400'
+            }`}>
+              ! {events[0].label || events[0].threat_type} ({Math.round(events[0].confidence * 100)}%)
             </span>
+          </div>
+        )}
+
+        {/* Connecting Spinner Overlay */}
+        {status === 'connecting' && !isWebcam && (
+          <div className="absolute inset-0 bg-black/75 flex flex-col items-center justify-center gap-2 z-10">
+            <Loader size={26} className="animate-spin text-amber-400" />
+            <span className="text-amber-200 text-xs font-medium">Connecting to IP Stream…</span>
           </div>
         )}
       </div>
 
-      {/* Controls */}
-      <div className="flex items-center gap-2 px-3 py-2 border-t border-slate-700 bg-slate-800/40">
-        {!running ? (
-          <button
-            onClick={handleStart}
-            disabled={actionBusy || (camMeta.type === 'rtsp' && !sourceUrl && !dbCamera.source_url)}
-            className="btn-primary text-xs flex items-center gap-1 disabled:opacity-40"
-          >
-            {actionBusy ? <Loader size={11} className="animate-spin"/> : <Play size={11}/>}
-            Start
-          </button>
-        ) : (
-          <button
-            onClick={handleStop}
-            disabled={actionBusy}
-            className="btn-secondary text-xs flex items-center gap-1"
-          >
-            {actionBusy ? <Loader size={11} className="animate-spin"/> : <Square size={11}/>}
-            Stop
-          </button>
-        )}
+      {/* Control Buttons */}
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-800/40 border-t border-slate-800">
+        <div className="flex items-center gap-2">
+          {!running ? (
+            <button
+              onClick={handleStart}
+              disabled={actionBusy || (!isWebcam && !sourceUrl && !dbCamera.source_url)}
+              className="btn-primary text-xs flex items-center gap-1.5 px-3 py-1.5 disabled:opacity-40"
+            >
+              {actionBusy ? <Loader size={12} className="animate-spin" /> : <Play size={12} />}
+              Start Monitoring
+            </button>
+          ) : (
+            <button
+              onClick={handleStop}
+              disabled={actionBusy}
+              className="btn-secondary text-xs flex items-center gap-1.5 px-3 py-1.5 text-red-300 hover:text-white"
+            >
+              {actionBusy ? <Loader size={12} className="animate-spin" /> : <Square size={12} />}
+              Stop
+            </button>
+          )}
 
-        {camMeta.type === 'rtsp' && !sourceUrl && !dbCamera.source_url && (
-          <span className="text-slate-500 text-xs">Configure URL first</span>
+          {!isWebcam && !sourceUrl && !dbCamera.source_url && !running && (
+            <span className="text-slate-500 text-[11px]">Click ⚙️ to enter phone URL</span>
+          )}
+        </div>
+
+        {isLive && (
+          <span className="text-[11px] text-slate-400 font-mono">
+            {isWebcam ? 'AI Push: Active' : useStream ? 'MJPEG Stream' : 'Snapshot Poll'}
+          </span>
         )}
       </div>
 
-      {/* Recent detections */}
+      {/* Real-time Threat Event Log */}
       {events.length > 0 && (
-        <div className="px-3 pb-2 space-y-1">
-          <p className="text-xs text-slate-500 font-semibold uppercase tracking-wide">Recent</p>
+        <div className="px-3.5 pb-3 pt-1 space-y-1.5 border-t border-slate-800/80 bg-slate-950/40">
+          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Recent AI Detections</p>
           {events.slice(0, 3).map((ev, i) => (
-            <div key={i} className="flex items-center gap-2 text-xs">
-              <AlertTriangle size={10} className="text-orange-400 shrink-0"/>
-              <span className="text-slate-300">
-                {ev.threat_type} <span className="text-slate-500">{Math.round(ev.confidence * 100)}% · {ev.ts?.toFixed(1)}s</span>
+            <div key={i} className="flex items-center justify-between text-xs py-0.5">
+              <span className="flex items-center gap-1.5 text-slate-300 font-medium truncate max-w-[200px]">
+                <AlertTriangle size={11} className="text-amber-400 shrink-0" />
+                {ev.label || ev.threat_type}
               </span>
-              <span className={`ml-auto text-xs px-1 rounded ${SEV[ev.severity] || 'bg-slate-600'} text-white`}>
-                {ev.severity}
+              <span className={`text-[10px] px-1.5 py-0.5 rounded uppercase font-semibold border ${
+                SEVERITY_STYLES[ev.severity] || 'bg-slate-700 text-slate-200'
+              }`}>
+                {ev.severity} ({Math.round(ev.confidence * 100)}%)
               </span>
             </div>
           ))}
@@ -436,31 +546,56 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh }) {
   );
 }
 
-// ─── WebcamFeed — laptop camera via getUserMedia ──────────────────────────
-function WebcamFeed({ camName, running }) {
-  const videoRef   = useRef(null);
-  const canvasRef  = useRef(null);
-  const streamRef  = useRef(null);
-  const timerRef   = useRef(null);
+// ─── WebcamFeed Component (Laptop Built-in Camera) ─────────────────────────
+function WebcamFeed({ camName, running, onActive, onError }) {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const streamRef = useRef(null);
+  const frameInterval = useRef(null);
 
+  const [active, setActive] = useState(false);
   const [permError, setPermError] = useState(null);
-  const [capturing, setCapturing] = useState(false);
 
-  // Start capture when running = true
-  useEffect(() => {
-    if (!running) {
-      stopCapture();
-      return;
+  const stopCapture = useCallback(() => {
+    if (frameInterval.current) {
+      clearInterval(frameInterval.current);
+      frameInterval.current = null;
     }
-    startCapture();
-    return () => stopCapture();
-  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach(track => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setActive(false);
+  }, []);
 
-  const startCapture = async () => {
+  const sendWebcamFrame = useCallback(() => {
+    const video = videoRef.current;
+    const canvas = canvasRef.current;
+    if (!video || !canvas || video.readyState < 2) return;
+
+    canvas.width = video.videoWidth || 640;
+    canvas.height = video.videoHeight || 480;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      blob => {
+        if (!blob) return;
+        API.pushWebcamFrame(camName, blob).catch(() => {});
+      },
+      'image/jpeg',
+      0.72
+    );
+  }, [camName]);
+
+  const startCapture = useCallback(async () => {
     setPermError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 20 } },
         audio: false,
       });
       streamRef.current = stream;
@@ -468,56 +603,37 @@ function WebcamFeed({ camName, running }) {
         videoRef.current.srcObject = stream;
         await videoRef.current.play();
       }
-      setCapturing(true);
+      setActive(true);
+      onActive?.();
 
-      // Push a JPEG frame to the backend every 2 seconds for detection
-      timerRef.current = setInterval(() => sendFrame(), 2000);
-    } catch (e) {
-      if (e.name === 'NotAllowedError') {
-        setPermError('Camera permission denied. Allow access in browser settings and click Start again.');
-      } else if (e.name === 'NotFoundError') {
-        setPermError('No webcam found. Check that a camera is connected and not in use by another app.');
-      } else {
-        setPermError(`Webcam error: ${e.message}`);
+      // Dispatch frame to backend every 1.5s for YOLO & Threat Engine
+      frameInterval.current = setInterval(sendWebcamFrame, 1500);
+    } catch (err) {
+      let msg = 'Failed to access webcam.';
+      if (err.name === 'NotAllowedError') {
+        msg = 'Camera permission denied. Allow camera access in browser address bar.';
+      } else if (err.name === 'NotFoundError') {
+        msg = 'No physical webcam detected on this laptop.';
       }
+      setPermError(msg);
+      onError?.(msg);
     }
-  };
+  }, [onActive, onError, sendWebcamFrame]);
 
-  const stopCapture = () => {
-    clearInterval(timerRef.current);
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach(t => t.stop());
-      streamRef.current = null;
+  useEffect(() => {
+    if (running) {
+      startCapture();
+    } else {
+      stopCapture();
     }
-    if (videoRef.current) videoRef.current.srcObject = null;
-    setCapturing(false);
-  };
-
-  const sendFrame = () => {
-    const video  = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas || video.readyState < 2) return;
-
-    canvas.width  = video.videoWidth  || 640;
-    canvas.height = video.videoHeight || 480;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        API.pushWebcamFrame(camName, blob).catch(() => { /* no-op — backend may still be starting */ });
-      },
-      'image/jpeg',
-      0.75,
-    );
-  };
+    return () => stopCapture();
+  }, [running, startCapture, stopCapture]);
 
   if (permError) {
     return (
-      <div className="p-4 text-center text-xs text-red-300 flex flex-col items-center gap-2">
-        <XCircle size={24} className="text-red-500"/>
-        {permError}
+      <div className="p-4 text-center text-xs text-red-300 flex flex-col items-center gap-2 max-w-xs">
+        <XCircle size={28} className="text-red-500" />
+        <p className="font-medium">{permError}</p>
       </div>
     );
   }
@@ -525,94 +641,83 @@ function WebcamFeed({ camName, running }) {
   if (!running) {
     return (
       <div className="flex flex-col items-center gap-2 text-slate-600">
-        <Camera size={36} />
-        <span className="text-xs">Click Start to activate webcam</span>
+        <Camera size={36} className="opacity-40" />
+        <span className="text-xs font-mono uppercase tracking-widest text-slate-500">Webcam Standby</span>
       </div>
     );
   }
 
   return (
     <div className="relative w-full h-full">
-      <video
-        ref={videoRef}
-        muted
-        playsInline
-        className="w-full h-full object-contain"
-      />
-      {/* Hidden canvas used for frame extraction — never displayed */}
+      <video ref={videoRef} muted playsInline className="w-full h-full object-contain" />
       <canvas ref={canvasRef} className="hidden" />
-      {capturing && (
-        <div className="absolute bottom-2 right-2 flex items-center gap-1
-                        text-xs bg-black/60 text-green-400 rounded px-2 py-0.5">
-          <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse inline-block"/>
-          Live
+      {active && (
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 text-[11px] bg-slate-900/80 text-green-400 font-mono px-2 py-0.5 rounded border border-green-800/40">
+          <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+          AI Analyzing (1.5s)
         </div>
       )}
     </div>
   );
 }
 
-// ─── IP Webcam setup guide ────────────────────────────────────────────────
+// ─── IP Webcam Setup & Hotspot Guide ────────────────────────────────────────
 function IPWebcamGuide() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-lg border border-slate-700 bg-card">
+    <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
       <button
-        onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left"
+        onClick={() => setOpen(!open)}
+        className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-slate-800/40 transition"
       >
-        <span className="text-sm font-semibold text-slate-200">
-          Android IP Webcam Setup Guide
+        <span className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+          <Settings size={15} className="text-accent" />
+          Android IP Webcam &amp; Mobile Hotspot Configuration Guide
         </span>
-        <span className="text-slate-400 text-xs">{open ? 'Hide' : 'Show'}</span>
+        <span className="text-slate-400 text-xs font-medium">{open ? 'Hide Guide ▲' : 'Show Guide ▼'}</span>
       </button>
+
       {open && (
-        <div className="px-4 pb-4 text-sm text-slate-300 space-y-3 border-t border-slate-700 pt-3">
-          <div>
-            <p className="font-semibold text-slate-100 mb-1">1. Connect to the same network</p>
-            <p className="text-slate-400">
-              Phone 1 creates the mobile hotspot. Connect your laptop and all other phones to
-              Phone 1's hotspot. All devices must be on the same subnet.
-            </p>
+        <div className="px-4 pb-5 text-xs text-slate-300 space-y-4 border-t border-slate-800 pt-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <p className="font-semibold text-slate-100">Step 1: Network Architecture (No Router Required)</p>
+              <p className="text-slate-400 leading-relaxed">
+                Turn on the <strong>Mobile Hotspot</strong> on Android Phone 1. Connect the Windows laptop and Phones 2, 3, and 4 to Phone 1's hotspot. All devices will be assigned IP addresses on the same subnet (typically <code>192.168.43.x</code>).
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="font-semibold text-slate-100">Step 2: Install IP Webcam on Each Phone</p>
+              <p className="text-slate-400 leading-relaxed">
+                Download the free <strong>IP Webcam</strong> app (by Pavel Khlebovich) from Google Play Store on all four Android phones.
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="font-semibold text-slate-100">Step 3: Start the Camera Server</p>
+              <p className="text-slate-400 leading-relaxed">
+                Open IP Webcam on each phone, scroll to the bottom, and tap <strong>Start server</strong>. The camera viewfinder will open and display an IP address on screen (e.g. <code>http://192.168.43.123:8080</code>).
+              </p>
+            </div>
+
+            <div className="space-y-1">
+              <p className="font-semibold text-slate-100">Step 4: Enter the Stream URL into WatchNet</p>
+              <p className="text-slate-400 leading-relaxed">
+                Click ⚙️ on the corresponding camera card in WatchNet. Enter <code>http://&lt;phone-ip&gt;:8080/video</code>. Click <strong>Test Connection</strong>. When verified, click <strong>Save</strong> and <strong>Start Monitoring</strong>.
+              </p>
+            </div>
           </div>
-          <div>
-            <p className="font-semibold text-slate-100 mb-1">2. Install IP Webcam</p>
-            <p className="text-slate-400">
-              Install <strong>IP Webcam</strong> by Pavel Khlebovich from the Google Play Store
-              on each Android phone. It is free.
+
+          <div className="rounded-lg border border-amber-800/40 bg-amber-950/20 p-3 text-amber-200">
+            <p className="font-bold mb-1">Important: Phone 1 Hotspot Client Isolation Workaround</p>
+            <p className="text-slate-300 leading-relaxed">
+              On some Android versions, the phone providing the mobile hotspot blocks direct incoming network traffic from its connected clients to itself. If the laptop can reach Phones 2, 3, and 4, but cannot reach Phone 1's IP Webcam stream:
             </p>
-          </div>
-          <div>
-            <p className="font-semibold text-slate-100 mb-1">3. Start the server</p>
-            <p className="text-slate-400">
-              Open IP Webcam → scroll to the bottom → tap <strong>Start server</strong>.
-              The app shows the stream URL, e.g. <code className="bg-slate-800 px-1 rounded">http://192.168.43.x:8080</code>.
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-slate-100 mb-1">4. Enter the stream URL in WatchNet</p>
-            <p className="text-slate-400">
-              The MJPEG stream is at: <code className="bg-slate-800 px-1 rounded">http://&lt;phone-ip&gt;:8080/video</code><br/>
-              Click the gear icon on the camera card, enter this URL, click <strong>Test</strong>,
-              then <strong>Save</strong>, then <strong>Start</strong>.
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-slate-100 mb-1">5. Phone 1 hotspot + camera limitation</p>
-            <p className="text-yellow-300 bg-yellow-900/20 border border-yellow-700/40 rounded p-2 text-xs">
-              Some Android hotspot implementations block device-to-device communication on the same hotspot.
-              If Phone 1's stream is unreachable from the laptop (while Phones 2–4 work), this is the cause.
-              Workaround: connect Phone 1 to a different phone's hotspot for its stream,
-              or test Phone 1's URL from another phone's browser first.
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-slate-100 mb-1">6. Laptop webcam (CAM-05)</p>
-            <p className="text-slate-400">
-              No app required. Just click <strong>Start</strong> on the CAM-05 card and click
-              <strong> Allow</strong> when the browser asks for camera access.
-              Frames are captured at ~0.5fps and sent to the backend for detection.
-            </p>
+            <ul className="list-disc list-inside mt-1.5 space-y-1 text-slate-300">
+              <li><strong>Workaround A (Recommended):</strong> Use Phone 2 to host the hotspot so that Phone 1 and the Laptop are both Wi-Fi clients on the same subnet.</li>
+              <li><strong>Workaround B:</strong> Connect Phone 1 to the laptop via USB and run <code>adb forward tcp:8080 tcp:8080</code> to forward the stream via localhost.</li>
+            </ul>
           </div>
         </div>
       )}

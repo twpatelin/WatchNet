@@ -81,7 +81,15 @@ export const startCamera = (camName, sourceUrl) =>
 export const stopCamera = (camName) =>
   api.post(`/live/cameras/${camName}/stop`).then(r => r.data);
 
-export const snapshotUrl = (camName) => `/api/live/cameras/${camName}/snapshot`;
+export const snapshotUrl = (camName) => {
+  const token = localStorage.getItem('watchnet_token') || '';
+  return `/api/live/cameras/${camName}/snapshot?token=${token}`;
+};
+
+export const streamUrl = (camName) => {
+  const token = localStorage.getItem('watchnet_token') || '';
+  return `/api/live/cameras/${camName}/stream?token=${token}`;
+};
 
 /** Build a WebSocket URL for the live event stream. */
 export const cameraWsUrl = (camName) => {
