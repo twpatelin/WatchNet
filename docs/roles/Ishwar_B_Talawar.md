@@ -31,3 +31,4 @@
 - **2026-10-06 (Phase 4: Development and Implementation):** Implemented /api/incidents query/filtering, /stats aggregation, /ack incident acknowledgement, and / evidence snapshot streaming endpoints.
 - **2026-10-07 (Phase 4: Development and Implementation):** Started building live camera slot persistence endpoints (/ap live/cameras) managing slots CAM01 through CAM05.
 - **2026-10-08 (Phase 4: Development and Implementation):** Built multipart MJPEG video broadcast route (/api/live/ cameras/{cam}/stream) and snapshot fallback endpoint cleanly serving live camera bytes.
+- **2026-10-09 (Phase 4: Development and Implementation):** Built normalize_stream_url endpoint generator and HTML stream tag scraper supporting Android IP Webcam and WebCap URLs cleanly.

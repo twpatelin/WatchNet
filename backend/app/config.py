@@ -38,23 +38,44 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 720  # 12 hours
 
     # ---- Detection ----
-    yolo_model: str = "yolov8n.pt"      # downloaded automatically by ultralytics on first use
-    yolo_conf: float = 0.35             # minimum confidence for a detection to be kept
-    # Which YOLO label → threat type mapping (subset that matters for alerts)
+    # Default to absolute path of local yolov8n.pt if present in backend/
+    yolo_model: str = str(_BACKEND_ROOT / "yolov8n.pt") if (_BACKEND_ROOT / "yolov8n.pt").exists() else "yolov8n.pt"
+    yolo_conf: float = 0.35             # minimum confidence for an object detection
+
+    # Monitored YOLO labels mapping
     threat_labels: dict[str, str] = {
-        "fire":   "fire",
-        "smoke":  "smoke",
-        "knife":  "weapon",
-        "gun":    "weapon",
-        "pistol": "weapon",
-        "person": "person",
-        "car":    "vehicle",
-        "truck":  "vehicle",
-        "bus":    "vehicle",
-        "motorcycle": "vehicle",
+        "knife":        "weapon",
+        "baseball bat": "weapon",
+        "scissors":     "weapon",
+        "gun":          "weapon",
+        "pistol":       "weapon",
+        "person":       "person",
+        "car":          "vehicle",
+        "truck":        "vehicle",
+        "bus":          "vehicle",
+        "motorcycle":   "vehicle",
     }
-    # Which threat types auto-generate an incident alert
-    alert_threat_types: list[str] = ["fire", "smoke", "weapon"]
+
+    # Which incident categories generate verified security alerts
+    alert_threat_types: list[str] = [
+        "weapon",
+        "fire",
+        "zone_intrusion",
+        "loitering",
+        "crowd_gathering",
+        "vehicle_intrusion"
+    ]
+
+    # Security rules for behavioral analytics
+    restricted_zone_enabled: bool = True
+    # Normalized coordinates [x1, y1, x2, y2] for central surveillance security zone (0.0 - 1.0)
+    restricted_zone_box: tuple[float, float, float, float] = (0.20, 0.20, 0.80, 0.85)
+    loitering_threshold_sec: float = 8.0
+    crowd_threshold_count: int = 3
+    fire_detection_enabled: bool = True
+
+    # Cooldown: minimum seconds between incidents of the same type per camera
+    incident_cooldown_sec: float = 12.0
 
     # Severity mapping by confidence
     severity_thresholds: dict[str, float] = {

@@ -1,85 +1,124 @@
 """
-WatchNet — Live Camera Monitoring.
+WatchNet — Live Camera Monitoring Manager (v3 — Threat Engine Integrated).
 
-Architecture:
-  - Each camera runs in its own background thread (CameraWorker).
-  - Android phones: OpenCV reads the MJPEG stream URL (IP Webcam app).
-  - Laptop webcam: browser captures frames via getUserMedia and POSTs
-    them to /api/live/{cam_id}/frame as JPEG bytes.
-  - Each sampled frame is sent through the shared YOLO detector.
-  - Detections that match alert_threat_types create incident records.
-  - Frontend subscribes to /api/live/{cam_id}/ws (WebSocket) to receive
-    real-time status + detection events.
-
-No duplicate model loading — detector.py already holds the global singleton.
+Key capabilities:
+  1. Multi-camera execution:
+     - Android phones: RTSP / MJPEG worker thread via OpenCV VideoCapture.
+     - Laptop webcam: browser captures via getUserMedia, POSTs JPEG frames.
+  2. Threat & Event Detection:
+     - Leverages threat_engine to distinguish normal objects from actual threats.
+     - Weapons (knife, bat, scissors) -> critical/high alerts.
+     - Flame / Fire anomaly -> critical environmental alert.
+     - Perimeter security zone intrusion -> high behavioral alert.
+     - Prolonged loitering (>8s) -> medium behavioral alert.
+     - Crowd gathering (>=3) -> medium congestion alert.
+  3. Cooldown deduplication:
+     - Prevents flooding incidents DB when same event continues across frames.
+  4. Real-time broadcast:
+     - WebSocket pushes events, heartbeats, and status to frontend.
+     - Serves annotated JPEG snapshots and continuous MJPEG streams.
 """
 from __future__ import annotations
 
-import base64
-import io
 import logging
 import queue
 import threading
 import time
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 import cv2
 import numpy as np
 
 from .detector import detect_frame, save_evidence_frame, save_thumbnail, Detection
+from .threat_engine import analyze_frame_threats, draw_security_hud, ThreatEvent
 from ..config import get_settings
 from ..database import get_conn
 
 log = logging.getLogger("watchnet.live")
 
-# ─── Camera state ────────────────────────────────────────────────────────────
+
+# ─── Standby Placeholder Frame ───────────────────────────────────────────────
+
+_STANDBY_JPEG: Optional[bytes] = None
+
+
+def get_standby_jpeg(label: str = "Awaiting Video Stream") -> bytes:
+    """Return a clean 640x480 dark surveillance standby image."""
+    global _STANDBY_JPEG
+    if _STANDBY_JPEG is None:
+        img = np.full((480, 640, 3), 24, dtype=np.uint8)
+        # Subtle grid background
+        for y in range(0, 480, 40):
+            cv2.line(img, (0, y), (640, y), (35, 35, 35), 1)
+        for x in range(0, 640, 40):
+            cv2.line(img, (x, 0), (x, 480), (35, 35, 35), 1)
+
+        cv2.rectangle(img, (20, 20), (620, 460), (55, 55, 55), 1)
+        cv2.putText(img, "WATCHNET SURVEILLANCE", (190, 210),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.70, (140, 140, 140), 2, cv2.LINE_AA)
+        cv2.putText(img, "[ CAMERA STANDBY / OFFLINE ]", (170, 250),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 165, 255), 1, cv2.LINE_AA)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        _STANDBY_JPEG = bytes(buf) if ok else b""
+    return _STANDBY_JPEG
+
+
+# ─── Camera State Dataclass ──────────────────────────────────────────────────
 
 @dataclass
 class CameraStatus:
     cam_id: str
     name: str
     source_type: str          # "rtsp" | "webcam_push"
-    source_url: str           # URL for RTSP / empty for webcam_push
+    source_url: str
     running: bool = False
     connected: bool = False
     error: Optional[str] = None
     fps_actual: float = 0.0
     frame_count: int = 0
     last_frame_ts: float = 0.0
-    last_detection_ts: float = 0.0
-    # Latest annotated JPEG bytes (for /api/live/{cam_id}/snapshot)
+    # Latest annotated JPEG for snapshot & streaming
     latest_jpeg: Optional[bytes] = None
     latest_jpeg_lock: threading.Lock = field(default_factory=threading.Lock)
+    # Incident cooldown tracker: threat_type -> last_alert_time
+    last_incident_ts: dict = field(default_factory=dict)
+    # Multi-frame tracker state for loitering & behavioral analysis
+    tracker_state: dict = field(default_factory=dict)
+    # Latest cached threat events & detections
+    cached_threats: list[ThreatEvent] = field(default_factory=list)
+    cached_detections: list[Detection] = field(default_factory=list)
 
 
-# Registry: cam_id → CameraStatus
 _cameras: dict[str, CameraStatus] = {}
 _cameras_lock = threading.Lock()
 
-# Per-camera WS subscriber queues: cam_id → list of queue.Queue
 _ws_subscribers: dict[str, list[queue.Queue]] = {}
 _ws_lock = threading.Lock()
 
 
+# ─── WebSocket Event Dispatch ─────────────────────────────────────────────────
+
 def _broadcast(cam_id: str, msg: dict) -> None:
-    """Push a message to all WebSocket subscribers for this camera."""
     with _ws_lock:
-        subs = _ws_subscribers.get(cam_id, [])
-        dead = []
-        for q in subs:
-            try:
-                q.put_nowait(msg)
-            except queue.Full:
-                dead.append(q)
-        for q in dead:
-            subs.remove(q)
+        subs = list(_ws_subscribers.get(cam_id, []))
+    dead = []
+    for q in subs:
+        try:
+            q.put_nowait(msg)
+        except queue.Full:
+            dead.append(q)
+    if dead:
+        with _ws_lock:
+            for q in dead:
+                try:
+                    _ws_subscribers[cam_id].remove(q)
+                except ValueError:
+                    pass
 
 
 def subscribe(cam_id: str) -> queue.Queue:
-    q: queue.Queue = queue.Queue(maxsize=50)
+    q: queue.Queue = queue.Queue(maxsize=60)
     with _ws_lock:
         _ws_subscribers.setdefault(cam_id, []).append(q)
     return q
@@ -92,99 +131,154 @@ def unsubscribe(cam_id: str, q: queue.Queue) -> None:
             subs.remove(q)
 
 
-# ─── Detection helper ────────────────────────────────────────────────────────
+# ─── Threat Processing & Database Storage ─────────────────────────────────────
 
-def _process_frame(
-    cam_id: str,
-    cam_name: str,
+def _process_frame_ai(
+    status: CameraStatus,
     db_camera_id: int,
     frame_bgr: np.ndarray,
     frame_idx: int,
-    ts: float,
-) -> list[dict]:
+    ts_sec: float,
+) -> tuple[list[dict], bytes]:
     """
-    Run YOLO on a single frame, save incidents, return detection dicts.
-    Reuses the shared singleton model from detector.py.
+    Executes YOLOv8 object detection + WatchNet Threat Engine.
+    Saves verified threat incidents to SQLite with evidence images.
+    Returns:
+      (event_dicts_for_broadcast, annotated_jpeg_bytes)
     """
     s = get_settings()
-    detections = detect_frame(frame_bgr, conf=s.yolo_conf)
+    now = time.monotonic()
 
-    incident_dicts = []
-    for det in detections:
-        threat_type = s.threat_labels.get(det.label.lower())
-        if threat_type is None:
+    # 1. Run raw YOLO detection
+    raw_detections = detect_frame(frame_bgr, conf=s.yolo_conf)
+
+    # 2. Run WatchNet Threat Engine
+    threat_events, normal_objects = analyze_frame_threats(
+        frame_bgr, raw_detections, ts_sec, status.tracker_state
+    )
+
+    status.cached_threats = threat_events
+    status.cached_detections = normal_objects
+
+    # 3. Render Annotated Security HUD Frame
+    annotated_frame = draw_security_hud(
+        frame_bgr, normal_objects, threat_events, draw_zone=s.restricted_zone_enabled
+    )
+    ok, buf = cv2.imencode(".jpg", annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
+    annotated_jpeg = bytes(buf) if ok else get_standby_jpeg()
+
+    # 4. Handle Incident Recording & Evidence Generation
+    new_events = []
+    for ev in threat_events:
+        # Check if threat type is configured for incident creation
+        if ev.threat_type not in s.alert_threat_types:
             continue
 
-        severity = s.severity_for(det.confidence)
-        ts_str = f"{int(ts // 60):02d}m{int(ts % 60):02d}s"
-        base_name = f"cam{cam_id}_f{frame_idx}_{threat_type}_{ts_str}"
-        evidence_rel = f"evidence/{base_name}.jpg"
-        thumb_rel = f"thumbnails/{base_name}_thumb.jpg"
+        # Cooldown check: avoid duplicate alerts for continuous event
+        last_alert = status.last_incident_ts.get(ev.threat_type, 0.0)
+        if now - last_alert < s.incident_cooldown_sec:
+            continue
+        status.last_incident_ts[ev.threat_type] = now
 
-        evidence_abs = s.data_dir / evidence_rel
-        thumb_abs = s.data_dir / thumb_rel
+        # Generate Evidence & Thumbnail file paths
+        ts_str = f"{int(ts_sec // 60):02d}m{int(ts_sec % 60):02d}s"
+        base_name = f"cam{status.cam_id}_f{frame_idx}_{ev.threat_type}_{ts_str}"
+        ev_rel = f"evidence/{base_name}.jpg"
+        th_rel = f"thumbnails/{base_name}_thumb.jpg"
 
-        relevant = [d for d in detections if s.threat_labels.get(d.label.lower()) == threat_type]
-        save_evidence_frame(frame_bgr, relevant, evidence_abs)
+        evidence_abs = s.data_dir / ev_rel
+        thumb_abs = s.data_dir / th_rel
+
+        # Save annotated evidence image
+        evidence_abs.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(evidence_abs), annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
         save_thumbnail(frame_bgr, thumb_abs)
 
-        x1, y1, x2, y2 = det.bbox
+        x1, y1, x2, y2 = ev.bbox
 
-        # Only create incident DB record if it's an alert-type threat
-        incident_id = None
-        if threat_type in s.alert_threat_types:
-            with get_conn() as conn:
-                conn.execute(
-                    """INSERT INTO incidents
-                       (camera_name, threat_type, severity, confidence,
-                        frame_number, timestamp_sec, evidence_path, thumbnail_path,
-                        bbox_x1, bbox_y1, bbox_x2, bbox_y2)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-                    (
-                        cam_name, threat_type, severity,
-                        round(det.confidence, 4), frame_idx, round(ts, 2),
-                        evidence_rel, thumb_rel,
-                        round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1),
-                    ),
-                )
-                incident_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        # Store incident in SQLite DB
+        with get_conn() as conn:
+            conn.execute(
+                """INSERT INTO incidents
+                   (camera_name, threat_type, severity, confidence,
+                    frame_number, timestamp_sec, evidence_path, thumbnail_path,
+                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    status.name, ev.threat_type, ev.severity,
+                    round(ev.confidence, 4), frame_idx, round(ts_sec, 2),
+                    ev_rel, th_rel,
+                    round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1),
+                    ev.details,
+                ),
+            )
+            incident_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
-        inc = {
+        event_payload = {
             "type": "detection",
-            "cam_id": cam_id,
-            "threat_type": threat_type,
-            "severity": severity,
-            "confidence": round(det.confidence, 3),
-            "label": det.label,
+            "cam_id": status.cam_id,
+            "threat_type": ev.threat_type,
+            "label": ev.label,
+            "severity": ev.severity,
+            "confidence": round(ev.confidence, 3),
             "bbox": [round(x1), round(y1), round(x2), round(y2)],
-            "ts": round(ts, 2),
-            "evidence_path": evidence_rel,
+            "ts": round(ts_sec, 2),
+            "evidence_path": ev_rel,
             "incident_id": incident_id,
+            "details": ev.details,
         }
-        incident_dicts.append(inc)
-        log.info("Live incident: %s %.0f%% cam=%s t=%.1fs", threat_type, det.confidence * 100, cam_id, ts)
+        new_events.append(event_payload)
+        log.warning(
+            "ALERT [%s] %s (sev=%s conf=%.0f%%) id=%d",
+            status.name, ev.label, ev.severity, ev.confidence * 100, incident_id
+        )
 
-    return incident_dicts
+    return new_events, annotated_jpeg
 
 
-# ─── RTSP / IP Camera worker thread ─────────────────────────────────────────
+# ─── Stream URL Normalization Helper ─────────────────────────────────────────
 
-def _make_annotated_jpeg(frame_bgr: np.ndarray, detections: list[Detection]) -> bytes:
-    """Draw bounding boxes and return JPEG bytes for the snapshot endpoint."""
-    from .detector import draw_detections
-    annotated = draw_detections(frame_bgr.copy(), detections)
-    ok, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 70])
-    return bytes(buf) if ok else b""
+def normalize_stream_url(url: str) -> list[str]:
+    """
+    Returns candidate stream URLs.
+    If user enters 'http://192.168.43.123:8080', candidates include:
+    ['http://192.168.43.123:8080/video', 'http://192.168.43.123:8080/videofeed', ...]
+    """
+    url = url.strip()
+    if not url:
+        return []
 
+    # Handle https typos for local IP Webcam
+    if url.startswith("https://"):
+        url = "http://" + url[8:]
+
+    candidates = [url]
+    # Check if missing endpoint path
+    parsed_parts = url.split("://", 1)
+    if len(parsed_parts) == 2:
+        host_port = parsed_parts[1].split("/", 1)
+        if len(host_port) == 1 or not host_port[1].strip():
+            base = url.rstrip("/")
+            candidates = [
+                f"{base}/video",
+                f"{base}/videofeed",
+                f"{base}/shot.jpg",
+                base,
+            ]
+    return candidates
+
+
+# ─── RTSP / IP Webcam Worker Thread ──────────────────────────────────────────
 
 class RtspWorker(threading.Thread):
     """
-    Reads an MJPEG/RTSP stream via OpenCV, samples frames at ~1fps for
-    detection, and pushes annotated snapshots + events to WebSocket subscribers.
+    Connects to Android IP Webcam / RTSP stream via OpenCV.
+    Samples frames, runs Threat Engine, generates annotated snapshots,
+    and updates heartbeat and status.
     """
-
-    DETECT_INTERVAL_SEC = 2.0   # run YOLO at most once every 2s per camera
-    RECONNECT_DELAY_SEC = 5.0
+    DETECT_INTERVAL_SEC = 1.5       # AI detection cadence
+    HEARTBEAT_INTERVAL_SEC = 2.5    # UI status heartbeat
+    RECONNECT_DELAY_SEC = 4.0
 
     def __init__(self, status: CameraStatus, db_camera_id: int):
         super().__init__(daemon=True, name=f"rtsp-{status.cam_id}")
@@ -193,105 +287,152 @@ class RtspWorker(threading.Thread):
 
     def run(self) -> None:
         s = self.status
-        log.info("RTSP worker started: %s → %s", s.cam_id, s.source_url)
-        frame_idx = 0
+        log.info("[%s] Worker starting for %s", s.cam_id, s.source_url)
         start_ts = time.monotonic()
+        frame_idx = 0
+
+        # Determine effective stream URL
+        candidates = normalize_stream_url(s.source_url)
+        effective_url = candidates[0] if candidates else s.source_url
 
         while s.running:
-            cap = cv2.VideoCapture(s.source_url)
-            if not cap.isOpened():
+            cap = None
+            opened = False
+
+            # Try candidate stream endpoints
+            for cand in candidates:
+                if not s.running:
+                    break
+                test_cap = cv2.VideoCapture(cand)
+                test_cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000)
+                test_cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 4000)
+                if test_cap.isOpened():
+                    ok, _ = test_cap.read()
+                    if ok:
+                        cap = test_cap
+                        effective_url = cand
+                        opened = True
+                        break
+                    test_cap.release()
+
+            if not opened or cap is None:
                 s.connected = False
-                s.error = f"Cannot open stream: {s.source_url}"
-                _broadcast(s.cam_id, {"type": "status", "cam_id": s.cam_id,
-                                      "connected": False, "error": s.error})
-                log.warning("Cannot open: %s — retry in %ds", s.source_url, self.RECONNECT_DELAY_SEC)
+                s.error = "Cannot connect to camera stream. Verify IP address, port, and that IP Webcam is active."
+                _broadcast(s.cam_id, {
+                    "type": "status",
+                    "cam_id": s.cam_id,
+                    "connected": False,
+                    "error": s.error,
+                })
                 time.sleep(self.RECONNECT_DELAY_SEC)
                 continue
 
             s.connected = True
             s.error = None
-            _broadcast(s.cam_id, {"type": "status", "cam_id": s.cam_id, "connected": True, "error": None})
-            log.info("Stream connected: %s", s.cam_id)
+            _broadcast(s.cam_id, {
+                "type": "status",
+                "cam_id": s.cam_id,
+                "connected": True,
+                "error": None,
+                "active_url": effective_url,
+            })
+            log.info("[%s] Connected to stream: %s", s.cam_id, effective_url)
 
             last_detect = 0.0
+            last_heartbeat = 0.0
+            fps_count = 0
+            fps_start = time.monotonic()
 
             try:
                 while s.running:
                     ok, frame = cap.read()
-                    if not ok:
-                        log.warning("Stream read failed: %s", s.cam_id)
+                    if not ok or frame is None:
+                        log.warning("[%s] Stream frame read failed", s.cam_id)
                         break
 
                     now = time.monotonic()
-                    ts = now - start_ts
+                    ts_sec = now - start_ts
                     frame_idx += 1
+                    fps_count += 1
                     s.frame_count = frame_idx
                     s.last_frame_ts = now
 
-                    detections: list[Detection] = []
-
-                    # Rate-limited detection
+                    # ── Run AI Threat Detection at controlled interval ──
                     if now - last_detect >= self.DETECT_INTERVAL_SEC:
                         last_detect = now
                         try:
-                            from .detector import detect_frame as _df
-                            raw_dets = _df(frame)
-                            detections = raw_dets
-                            events = _process_frame(
-                                s.cam_id, s.name, self.db_camera_id,
-                                frame, frame_idx, ts,
+                            events, ann_jpeg = _process_frame_ai(
+                                s, self.db_camera_id, frame, frame_idx, ts_sec
                             )
-                            if events:
-                                s.last_detection_ts = now
-                                for ev in events:
-                                    _broadcast(s.cam_id, ev)
-                        except Exception as e:
-                            log.warning("Detection error on %s: %s", s.cam_id, e)
+                            with s.latest_jpeg_lock:
+                                s.latest_jpeg = ann_jpeg
 
-                    # Update latest JPEG snapshot
-                    jpeg = _make_annotated_jpeg(frame, detections)
-                    with s.latest_jpeg_lock:
-                        s.latest_jpeg = jpeg
+                            for ev in events:
+                                _broadcast(s.cam_id, ev)
+                        except Exception as exc:
+                            log.error("[%s] AI detection error: %s", s.cam_id, exc)
+                    else:
+                        # Quick annotation for smooth live preview
+                        if s.cached_threats or s.cached_detections:
+                            annotated = draw_security_hud(
+                                frame, s.cached_detections, s.cached_threats
+                            )
+                            ok_e, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 72])
+                            if ok_e:
+                                with s.latest_jpeg_lock:
+                                    s.latest_jpeg = bytes(buf)
+                        else:
+                            ok_e, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
+                            if ok_e:
+                                with s.latest_jpeg_lock:
+                                    s.latest_jpeg = bytes(buf)
 
-                    # Compute FPS (rolling over last 30 frames)
-                    if frame_idx % 30 == 0:
-                        elapsed = now - start_ts
-                        s.fps_actual = round(frame_idx / elapsed, 1) if elapsed > 0 else 0
-
-                    # Push periodic heartbeat every ~2s
-                    if frame_idx % 30 == 0:
+                    # ── Periodic Heartbeat ──
+                    if now - last_heartbeat >= self.HEARTBEAT_INTERVAL_SEC:
+                        elapsed = now - fps_start
+                        if elapsed > 0:
+                            s.fps_actual = round(fps_count / elapsed, 1)
+                        last_heartbeat = now
                         _broadcast(s.cam_id, {
                             "type": "heartbeat",
                             "cam_id": s.cam_id,
                             "frame": frame_idx,
                             "fps": s.fps_actual,
-                            "ts": round(ts, 1),
+                            "ts": round(ts_sec, 1),
                         })
 
             finally:
-                cap.release()
+                if cap is not None:
+                    cap.release()
                 if s.running:
                     s.connected = False
-                    s.error = "Stream disconnected — reconnecting…"
-                    _broadcast(s.cam_id, {"type": "status", "cam_id": s.cam_id,
-                                          "connected": False, "error": s.error})
+                    s.error = "Camera stream disconnected. Reconnecting..."
+                    _broadcast(s.cam_id, {
+                        "type": "status",
+                        "cam_id": s.cam_id,
+                        "connected": False,
+                        "error": s.error,
+                    })
                     time.sleep(self.RECONNECT_DELAY_SEC)
 
         s.running = False
         s.connected = False
-        _broadcast(s.cam_id, {"type": "status", "cam_id": s.cam_id,
-                               "connected": False, "error": "Camera stopped"})
-        log.info("RTSP worker stopped: %s", s.cam_id)
+        _broadcast(s.cam_id, {
+            "type": "status",
+            "cam_id": s.cam_id,
+            "connected": False,
+            "error": None,
+        })
+        log.info("[%s] Worker stopped", s.cam_id)
 
 
-# ─── Public API ─────────────────────────────────────────────────────────────
+# ─── Public Camera Management API ────────────────────────────────────────────
 
 def get_all_cameras() -> list[dict]:
     with _cameras_lock:
-        result = []
-        for cam_id, st in _cameras.items():
-            result.append({
-                "cam_id": cam_id,
+        return [
+            {
+                "cam_id": st.cam_id,
                 "name": st.name,
                 "source_type": st.source_type,
                 "source_url": st.source_url,
@@ -300,12 +441,18 @@ def get_all_cameras() -> list[dict]:
                 "error": st.error,
                 "fps": st.fps_actual,
                 "frame_count": st.frame_count,
-            })
-    return result
+            }
+            for st in _cameras.values()
+        ]
 
 
-def start_camera(cam_id: str, name: str, source_type: str,
-                 source_url: str, db_camera_id: int) -> dict:
+def start_camera(
+    cam_id: str,
+    name: str,
+    source_type: str,
+    source_url: str,
+    db_camera_id: int,
+) -> dict:
     with _cameras_lock:
         existing = _cameras.get(cam_id)
         if existing and existing.running:
@@ -317,13 +464,13 @@ def start_camera(cam_id: str, name: str, source_type: str,
             source_type=source_type,
             source_url=source_url,
             running=True,
+            connected=True if source_type == "webcam_push" else False,
         )
         _cameras[cam_id] = st
 
     if source_type == "rtsp":
         worker = RtspWorker(st, db_camera_id)
         worker.start()
-    # webcam_push cameras don't need a thread — browser sends frames via HTTP
 
     return {"ok": True, "cam_id": cam_id}
 
@@ -335,14 +482,19 @@ def stop_camera(cam_id: str) -> dict:
             return {"ok": False, "error": "Camera not found"}
         st.running = False
         st.connected = False
+    _broadcast(cam_id, {
+        "type": "status",
+        "cam_id": cam_id,
+        "connected": False,
+        "error": None,
+    })
     return {"ok": True}
 
 
 def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list[dict]:
     """
-    Called by the POST /api/live/{cam_id}/frame endpoint.
-    Decodes the JPEG, runs detection, stores the snapshot.
-    Returns a list of detection event dicts.
+    Called by POST /api/live/cameras/{cam_name}/frame from the laptop browser webcam.
+    Decodes the frame, executes the Threat Engine, stores evidence, and broadcasts events.
     """
     with _cameras_lock:
         st = _cameras.get(cam_id)
@@ -355,55 +507,82 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
     if frame is None:
         return []
 
-    st.frame_count += 1
-    st.last_frame_ts = time.monotonic()
-
-    # Store snapshot
-    ok, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 70])
-    if ok:
-        with st.latest_jpeg_lock:
-            st.latest_jpeg = bytes(buf)
-
     now = time.monotonic()
-    ts = now  # absolute time used as timestamp
+    st.frame_count += 1
+    st.last_frame_ts = now
+    st.connected = True
+    st.error = None
 
-    events = _process_frame(
-        cam_id, st.name, db_camera_id,
-        frame, st.frame_count, ts,
-    )
-    for ev in events:
-        _broadcast(cam_id, ev)
+    try:
+        events, ann_jpeg = _process_frame_ai(
+            st, db_camera_id, frame, st.frame_count, now
+        )
+        with st.latest_jpeg_lock:
+            st.latest_jpeg = ann_jpeg
 
-    return events
+        for ev in events:
+            _broadcast(cam_id, ev)
+
+        _broadcast(cam_id, {
+            "type": "heartbeat",
+            "cam_id": cam_id,
+            "frame": st.frame_count,
+            "fps": 0,
+            "ts": round(now, 1),
+        })
+        return events
+    except Exception as exc:
+        log.error("[%s] Webcam detection error: %s", cam_id, exc)
+        return []
 
 
-def get_snapshot(cam_id: str) -> Optional[bytes]:
+def get_snapshot(cam_id: str) -> bytes:
+    """Return latest annotated JPEG frame or clean standby image."""
     with _cameras_lock:
         st = _cameras.get(cam_id)
-    if st is None:
-        return None
+    if st is None or not st.running:
+        return get_standby_jpeg()
     with st.latest_jpeg_lock:
-        return st.latest_jpeg
+        return st.latest_jpeg if st.latest_jpeg is not None else get_standby_jpeg()
 
 
-def test_stream_url(url: str, timeout: float = 5.0) -> dict:
+def test_stream_url(url: str, timeout: float = 6.0) -> dict:
     """
-    Try to open an RTSP/MJPEG URL and read one frame.
-    Returns {"ok": bool, "error": str|None, "resolution": [w, h]|None}
+    Tests connectivity to an IP camera stream URL.
+    Tries primary URL and normalized variants (/video, /videofeed).
     """
-    cap = cv2.VideoCapture(url)
-    cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, int(timeout * 1000))
-    cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, int(timeout * 1000))
+    candidates = normalize_stream_url(url)
+    if not candidates:
+        return {"ok": False, "error": "No stream URL specified", "resolution": None}
 
-    if not cap.isOpened():
-        cap.release()
-        return {"ok": False, "error": "Cannot open URL", "resolution": None}
+    last_error = "Cannot open stream"
+    for cand in candidates:
+        try:
+            cap = cv2.VideoCapture(cand)
+            cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, int(timeout * 1000))
+            cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, int(timeout * 1000))
 
-    ok, frame = cap.read()
-    cap.release()
+            if cap.isOpened():
+                ok, frame = cap.read()
+                cap.release()
+                if ok and frame is not None:
+                    h, w = frame.shape[:2]
+                    return {
+                        "ok": True,
+                        "error": None,
+                        "resolution": [w, h],
+                        "active_url": cand,
+                    }
+                else:
+                    last_error = f"Connected to {cand} but no video frame received"
+            else:
+                cap.release()
+                last_error = f"Cannot open URL: {cand}"
+        except Exception as e:
+            last_error = str(e)
 
-    if not ok or frame is None:
-        return {"ok": False, "error": "Stream opened but no frame received", "resolution": None}
-
-    h, w = frame.shape[:2]
-    return {"ok": True, "error": None, "resolution": [w, h]}
+    return {
+        "ok": False,
+        "error": f"{last_error}. Ensure phone is on the same hotspot/Wi-Fi and IP Webcam is running.",
+        "resolution": None,
+    }
