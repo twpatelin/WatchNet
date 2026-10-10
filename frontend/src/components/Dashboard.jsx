@@ -22,18 +22,23 @@ function StatCard({ label, value, icon: Icon, color = 'text-accent', sub }) {
 
 // ---- Threat type badge ----
 const THREAT_COLORS = {
-  fire:     'bg-red-700 text-red-100',
-  smoke:    'bg-gray-600 text-gray-100',
-  weapon:   'bg-red-900 text-red-200',
-  violence: 'bg-orange-700 text-orange-100',
-  person:   'bg-blue-700 text-blue-100',
-  vehicle:  'bg-indigo-700 text-indigo-100',
+  fire:              'bg-red-700 text-red-100',
+  smoke:             'bg-gray-600 text-gray-100',
+  weapon:            'bg-red-900 text-red-200',
+  violence:          'bg-orange-700 text-orange-100',
+  zone_intrusion:    'bg-rose-700 text-rose-100',
+  fall_detected:     'bg-amber-600 text-amber-100',
+  loitering:         'bg-yellow-700 text-yellow-100',
+  crowd_gathering:   'bg-purple-700 text-purple-100',
+  vehicle_intrusion: 'bg-blue-800 text-blue-100',
+  person:            'bg-blue-700 text-blue-100',
+  vehicle:           'bg-indigo-700 text-indigo-100',
 };
 export function ThreatBadge({ type }) {
   const cls = THREAT_COLORS[type] || 'bg-slate-600 text-slate-200';
   return (
     <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${cls}`}>
-      {type?.toUpperCase()}
+      {type?.replace(/_/g, ' ')?.toUpperCase()}
     </span>
   );
 }

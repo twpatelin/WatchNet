@@ -8,7 +8,17 @@ import * as API from '../api.js';
 import { ThreatBadge, SeverityBadge } from './Dashboard.jsx';
 import { useAuth, isOperator } from '../auth.jsx';
 
-const THREAT_TYPES = ['', 'fire', 'smoke', 'weapon', 'violence', 'person', 'vehicle'];
+const THREAT_TYPES = [
+  '',
+  'zone_intrusion',
+  'fall_detected',
+  'weapon',
+  'fire',
+  'loitering',
+  'crowd_gathering',
+  'vehicle_intrusion',
+  'violence',
+];
 const SEVERITIES   = ['', 'critical', 'high', 'medium', 'low'];
 
 function formatTime(sec) {
