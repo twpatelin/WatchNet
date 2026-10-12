@@ -10,14 +10,16 @@ import { useAuth, isOperator } from '../auth.jsx';
 
 const THREAT_TYPES = [
   '',
+  'fire',
+  'smoke',
+  'firearm',
+  'weapon',
+  'violence',
   'zone_intrusion',
   'fall_detected',
-  'weapon',
-  'fire',
   'loitering',
   'crowd_gathering',
   'vehicle_intrusion',
-  'violence',
 ];
 const SEVERITIES   = ['', 'critical', 'high', 'medium', 'low'];
 
