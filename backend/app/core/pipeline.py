@@ -98,7 +98,8 @@ def process_video(video_id: int, video_path: Path) -> dict:
                 # 3. For any verified threats, apply cooldown and save incident
                 if threat_events:
                     annotated_frame = draw_security_hud(
-                        frame_bgr, normal_objects, threat_events, draw_zone=s.restricted_zone_enabled
+                        frame_bgr, normal_objects, threat_events,
+                        draw_zone=s.restricted_zone_enabled, tracker_state=tracker_state
                     )
 
                     for ev in threat_events:
@@ -132,7 +133,7 @@ def process_video(video_id: int, video_path: Path) -> dict:
                                    (video_id, camera_name, threat_type, severity, confidence,
                                     frame_number, timestamp_sec, evidence_path, thumbnail_path,
                                     bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes)
-                                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                 (
                                     video_id, camera_name, ev.threat_type, ev.severity,
                                     round(ev.confidence, 4), frame_num, round(ts_sec, 2),
