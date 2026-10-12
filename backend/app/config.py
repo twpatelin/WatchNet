@@ -38,8 +38,12 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 720  # 12 hours
 
     # ---- Detection ----
-    # Default to absolute path of local yolov8n.pt if present in backend/
+    # Default to absolute path of local models if present in backend/
     yolo_model: str = str(_BACKEND_ROOT / "yolov8n.pt") if (_BACKEND_ROOT / "yolov8n.pt").exists() else "yolov8n.pt"
+    pose_model: str = str(_BACKEND_ROOT / "yolov8n-pose.pt") if (_BACKEND_ROOT / "yolov8n-pose.pt").exists() else "yolov8n-pose.pt"
+    fire_smoke_model: str = str(_BACKEND_ROOT / "models" / "fire_smoke_yolov8n.pt")
+    firearm_model: str = str(_BACKEND_ROOT / "models" / "firearm_yolov8n.pt")
+    fight_model: str = str(_BACKEND_ROOT / "models" / "fight_yolov8n.pt")
     yolo_conf: float = 0.35             # minimum confidence for an object detection
 
     # Monitored YOLO labels mapping
@@ -47,8 +51,6 @@ class Settings(BaseSettings):
         "knife":        "weapon",
         "baseball bat": "weapon",
         "scissors":     "weapon",
-        "gun":          "weapon",
-        "pistol":       "weapon",
         "person":       "person",
         "car":          "vehicle",
         "truck":        "vehicle",
@@ -58,9 +60,13 @@ class Settings(BaseSettings):
 
     # Which incident categories generate verified security alerts
     alert_threat_types: list[str] = [
-        "weapon",
         "fire",
+        "smoke",
+        "firearm",
+        "weapon",
+        "violence",
         "zone_intrusion",
+        "fall_detected",
         "loitering",
         "crowd_gathering",
         "vehicle_intrusion"
@@ -70,9 +76,34 @@ class Settings(BaseSettings):
     restricted_zone_enabled: bool = True
     # Normalized coordinates [x1, y1, x2, y2] for central surveillance security zone (0.0 - 1.0)
     restricted_zone_box: tuple[float, float, float, float] = (0.20, 0.20, 0.80, 0.85)
+    # Configurable polygon coordinates [(x, y), ...] in normalized space (0.0 - 1.0)
+    restricted_polygon: list[tuple[float, float]] = [
+        (0.20, 0.20),
+        (0.80, 0.20),
+        (0.80, 0.85),
+        (0.20, 0.85),
+    ]
     loitering_threshold_sec: float = 8.0
     crowd_threshold_count: int = 3
+
+    # Threat model configurations
     fire_detection_enabled: bool = True
+    fire_conf_min: float = 0.50
+    smoke_conf_min: float = 0.45
+
+    weapon_detection_enabled: bool = True
+    firearm_conf_min: float = 0.50
+
+    violence_detection_enabled: bool = True
+    violence_conf_min: float = 0.52
+    violence_temporal_window_sec: float = 2.5
+    violence_min_hits: int = 2
+
+    # Fall detection configurations
+    fall_detection_enabled: bool = True
+    fall_torso_angle_min_deg: float = 58.0   # torso orientation >= 58 degrees from vertical
+    fall_aspect_ratio_min: float = 1.10      # width / height ratio for prone person
+    fall_min_conf: float = 0.45
 
     # Cooldown: minimum seconds between incidents of the same type per camera
     incident_cooldown_sec: float = 12.0

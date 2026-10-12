@@ -33,3 +33,4 @@
 - **2026-10-08 (Phase 4: Development and Implementation):** Built multipart MJPEG video broadcast route (/api/live/ cameras/{cam}/stream) and snapshot fallback endpoint cleanly serving live camera bytes.
 - **2026-10-09 (Phase 4: Development and Implementation):** Built normalize_stream_url endpoint generator and HTML stream tag scraper supporting Android IP Webcam and WebCap URLs cleanly.
 - **2026-10-10 (Phase 4: Development and Implementation):** Implemented 30-worker LAN subnet scanner (/api/live/ discover) probing port 8080/4747 smartphone cameras within ~0.25 s per IP host.
+- **2026-10-12 (Phase 4: Development and Implementation):** Added backend polygon geometric validation (PUT /api/ live/cameras/{cam}/zone) blocking zero-area or self-intersecting polygons.
