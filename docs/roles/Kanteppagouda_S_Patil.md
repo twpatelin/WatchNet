@@ -33,3 +33,4 @@
 - **2026-10-08 (Phase 4: Development and Implementation):** Added 2-worker background thread pool to EventVideoRecorder writing post-trigger 4.5 s frames with H.264 -> MP4V -> VP80 fallback.
 - **2026-10-09 (Phase 4: Development and Implementation):** Built the >= 2048 MB automatic clip pruning cleanup routine trimming oldest evidence videos down to 85% budget safely.
 - **2026-10-10 (Phase 4: Development and Implementation):** Built /api/evidence gallery listing, single-clip safe delet and bulk delete-all cleanup routes with audit_log tracking.
+- **2026-10-12 (Phase 4: Development and Implementation):** Started building sms_service mobile formatter supporting Indian +91 / E.164 standardization and digit masking (+91------XXXX).
