@@ -157,12 +157,20 @@ def _process_frame_ai(
         frame_bgr, raw_detections, ts_sec, status.tracker_state
     )
 
+    if threat_events:
+        log.info(
+            "[%s Frame #%d] Threat Engine detected %d event(s): %s",
+            status.cam_id, frame_idx, len(threat_events),
+            [f"{e.threat_type}:{e.label} ({e.confidence:.1%})" for e in threat_events]
+        )
+
     status.cached_threats = threat_events
     status.cached_detections = normal_objects
 
     # 3. Render Annotated Security HUD Frame
     annotated_frame = draw_security_hud(
-        frame_bgr, normal_objects, threat_events, draw_zone=s.restricted_zone_enabled
+        frame_bgr, normal_objects, threat_events,
+        draw_zone=s.restricted_zone_enabled, tracker_state=status.tracker_state
     )
     ok, buf = cv2.imencode(".jpg", annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
     annotated_jpeg = bytes(buf) if ok else get_standby_jpeg()
@@ -375,7 +383,9 @@ class RtspWorker(threading.Thread):
                         # Quick annotation for smooth live preview
                         if s.cached_threats or s.cached_detections:
                             annotated = draw_security_hud(
-                                frame, s.cached_detections, s.cached_threats
+                                frame, s.cached_detections, s.cached_threats,
+                                draw_zone=get_settings().restricted_zone_enabled,
+                                tracker_state=s.tracker_state
                             )
                             ok_e, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 72])
                             if ok_e:
@@ -500,11 +510,13 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
         st = _cameras.get(cam_id)
 
     if st is None or not st.running:
+        log.warning("[%s] Frame pushed but camera not running (status=%s)", cam_id, "None" if st is None else "stopped")
         return []
 
     arr = np.frombuffer(jpeg_bytes, np.uint8)
     frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
     if frame is None:
+        log.warning("[%s] Failed to decode pushed JPEG frame", cam_id)
         return []
 
     now = time.monotonic()
@@ -517,6 +529,8 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
         events, ann_jpeg = _process_frame_ai(
             st, db_camera_id, frame, st.frame_count, now
         )
+        if events:
+            log.info("[%s] push_webcam_frame created %d incident(s): %s", cam_id, len(events), [e.get("label") for e in events])
         with st.latest_jpeg_lock:
             st.latest_jpeg = ann_jpeg
 

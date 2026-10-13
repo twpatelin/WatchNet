@@ -43,6 +43,7 @@ class Settings(BaseSettings):
     pose_model: str = str(_BACKEND_ROOT / "yolov8n-pose.pt") if (_BACKEND_ROOT / "yolov8n-pose.pt").exists() else "yolov8n-pose.pt"
     fire_smoke_model: str = str(_BACKEND_ROOT / "models" / "fire_smoke_yolov8n.pt")
     firearm_model: str = str(_BACKEND_ROOT / "models" / "firearm_yolov8n.pt")
+    knife_model: str = str(_BACKEND_ROOT / "models" / "knife_yolov8n.pt")
     fight_model: str = str(_BACKEND_ROOT / "models" / "fight_yolov8n.pt")
     yolo_conf: float = 0.35             # minimum confidence for an object detection
 
@@ -88,11 +89,12 @@ class Settings(BaseSettings):
 
     # Threat model configurations
     fire_detection_enabled: bool = True
-    fire_conf_min: float = 0.50
-    smoke_conf_min: float = 0.45
+    fire_conf_min: float = 0.38
+    smoke_conf_min: float = 0.38
 
     weapon_detection_enabled: bool = True
     firearm_conf_min: float = 0.50
+    knife_conf_min: float = 0.45
 
     violence_detection_enabled: bool = True
     violence_conf_min: float = 0.52

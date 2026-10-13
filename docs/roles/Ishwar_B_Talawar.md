@@ -34,3 +34,4 @@
 - **2026-10-09 (Phase 4: Development and Implementation):** Built normalize_stream_url endpoint generator and HTML stream tag scraper supporting Android IP Webcam and WebCap URLs cleanly.
 - **2026-10-10 (Phase 4: Development and Implementation):** Implemented 30-worker LAN subnet scanner (/api/live/ discover) probing port 8080/4747 smartphone cameras within ~0.25 s per IP host.
 - **2026-10-12 (Phase 4: Development and Implementation):** Added backend polygon geometric validation (PUT /api/ live/cameras/{cam}/zone) blocking zero-area or self-intersecting polygons.
+- **2026-10-13 (Phase 4: Development and Implementation):** Added /api/auth/me/mobile endpoint saving user alert phone numbers cleanly in SQLite and refreshing local profile payloads.
