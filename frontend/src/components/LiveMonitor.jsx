@@ -333,6 +333,18 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
     setActionBusy(false);
   };
 
+  const handleWebcamDetection = useCallback((newEvents) => {
+    if (!newEvents || newEvents.length === 0) return;
+    for (const ev of newEvents) {
+      triggerSiren();
+      setEvents(prev => {
+        if (prev.some(x => x.incident_id === ev.incident_id)) return prev;
+        return [ev, ...prev.slice(0, 19)];
+      });
+    }
+    onRefresh?.();
+  }, [onRefresh, triggerSiren]);
+
   // Status visual badge
   const statusBadge = {
     idle:       <span className="flex items-center gap-1.5 text-slate-500 text-xs font-medium"><WifiOff size={13}/> Idle</span>,
@@ -439,6 +451,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             running={running}
             onActive={() => { setStatus('live'); setErrorMsg(null); }}
             onError={(msg) => { setStatus('error'); setErrorMsg(msg); }}
+            onDetection={handleWebcamDetection}
           />
         ) : running ? (
           useStream ? (
@@ -547,7 +560,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 }
 
 // ─── WebcamFeed Component (Laptop Built-in Camera) ─────────────────────────
-function WebcamFeed({ camName, running, onActive, onError }) {
+function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -582,14 +595,19 @@ function WebcamFeed({ camName, running, onActive, onError }) {
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
     canvas.toBlob(
-      blob => {
+      async blob => {
         if (!blob) return;
-        API.pushWebcamFrame(camName, blob).catch(() => {});
+        try {
+          const res = await API.pushWebcamFrame(camName, blob);
+          if (res?.events && res.events.length > 0) {
+            onDetection?.(res.events);
+          }
+        } catch {}
       },
       'image/jpeg',
       0.72
     );
-  }, [camName]);
+  }, [camName, onDetection]);
 
   const startCapture = useCallback(async () => {
     setPermError(null);
