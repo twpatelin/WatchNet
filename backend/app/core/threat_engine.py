@@ -1,17 +1,24 @@
 """
-WatchNet — Threat & Security Event Detection Engine (v3 — Polygon Intrusion & Pose Fall Detection).
+WatchNet — Threat & Security Event Detection Engine (v4 — Comprehensive Multi-Model Security Suite).
 
-Distinguishes:
-  1. Normal object presence (person, vehicle) -> visual HUD overlays, non-incident.
-  2. Physical threats (knife, baseball bat, scissors) -> YOLOv8 verified classes.
-  3. Spatial & Trajectory Security Events:
-     - Configurable Polygon Restricted-Zone Intrusion: tracked person crossing boundary.
-     - Prolonged Loitering: tracked person remaining stationary > threshold seconds.
-     - Crowd Gathering: abnormal clustering of 3+ persons.
-  4. Postural & Medical Emergencies:
-     - Fall Detection: Human pose estimation (YOLOv8-pose) measuring torso angle & aspect ratio.
-  5. Environmental threats:
-     - Fire / Flame Anomaly: chromatic flame segmentation in surveillance spectrum.
+Integrates:
+  1. Base Spatial & Object Intelligence (COCO YOLOv8n):
+     - Normal objects & vehicles -> visual non-incident HUD
+     - Bladed & impact weapons: knife, baseball bat, scissors
+  2. Fire & Smoke Hazard Detection (Fine-tuned YOLOv8n + Chromatic Fallback):
+     - Pretrained model: rabahdev/fire-smoke-yolov8n (classes: smoke, fire)
+     - Secondary chromatic red-spectrum flame segmentation
+  3. Firearm & Weapon Detection (Fine-tuned YOLOv8n):
+     - Pretrained model: Subh775/Firearm_Detection_Yolov8n (class: Gun)
+  4. Violence & Altercation Detection (Fine-tuned YOLOv8n + Temporal State Machine):
+     - Pretrained model: Musawer14/fight_detection_yolov8 (classes: non_violence, violence)
+     - Temporal confirmation window (prevents single-frame false positives from dancing/sports)
+  5. Spatial & Trajectory Security Analytics:
+     - Configurable Polygon Restricted-Zone Intrusion (cv2.pointPolygonTest + outside->inside transition)
+     - Prolonged Loitering dwell tracking (>8s in zone)
+     - Crowd density gathering (>=3 persons clustered)
+  6. Postural & Medical Emergencies (YOLOv8-pose):
+     - Skeletal keypoint analysis (torso angle >= 58 deg + aspect ratio >= 1.10)
 """
 from __future__ import annotations
 
@@ -19,6 +26,7 @@ import logging
 import math
 import threading
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Optional
 
 import cv2
@@ -32,7 +40,7 @@ log = logging.getLogger("watchnet.threat_engine")
 
 @dataclass
 class ThreatEvent:
-    threat_type: str        # "zone_intrusion" | "fall_detected" | "weapon" | "fire" | "loitering" | "crowd_gathering"
+    threat_type: str        # "fire" | "smoke" | "firearm" | "weapon" | "violence" | "zone_intrusion" | "fall_detected" | "loitering" | "crowd_gathering"
     label: str              # User-facing descriptive title
     severity: str           # "low" | "medium" | "high" | "critical"
     confidence: float       # 0.0 - 1.0
@@ -41,34 +49,151 @@ class ThreatEvent:
     extra: dict = field(default_factory=dict)
 
 
-# ─── Pose Estimation Singleton Loader ─────────────────────────────────────────
+# ─── Thread-Safe Lazy Model Loaders ──────────────────────────────────────────
 
+_models_lock = threading.Lock()
 _pose_model = None
-_pose_model_lock = threading.Lock()
 _pose_model_failed = False
+_fire_smoke_model = None
+_fire_smoke_model_failed = False
+_firearm_model = None
+_firearm_model_failed = False
+_fight_model = None
+_fight_model_failed = False
 
 
-def _load_pose_model():
-    """Lazy-loaded singleton for YOLOv8-pose model."""
+def _load_model_safe(model_attr: str, path_str: str, log_name: str):
+    from ultralytics import YOLO
+    p = Path(path_str)
+    if not p.exists():
+        log.warning("%s weights not found on disk at: %s", log_name, p)
+        return None
+    try:
+        m = YOLO(str(p))
+        log.info("%s successfully initialized from %s (classes: %s)", log_name, p.name, m.names)
+        return m
+    except Exception as e:
+        log.error("Failed to load %s from %s: %s", log_name, p, e)
+        return None
+
+
+def get_pose_model():
     global _pose_model, _pose_model_failed
     if _pose_model is not None or _pose_model_failed:
         return _pose_model
-    with _pose_model_lock:
+    with _models_lock:
         if _pose_model is not None or _pose_model_failed:
             return _pose_model
-        try:
-            from ultralytics import YOLO
-            s = get_settings()
-            _pose_model = YOLO(s.pose_model)
-            log.info("YOLOv8-pose model successfully loaded: %s", s.pose_model)
-        except Exception as e:
-            log.warning("Could not load pose model (%s): %s", s.pose_model, e)
+        s = get_settings()
+        _pose_model = _load_model_safe("_pose_model", s.pose_model, "YOLOv8-Pose")
+        if _pose_model is None:
             _pose_model_failed = True
-            _pose_model = None
     return _pose_model
 
 
-# ─── Flame & Fire Anomaly Detector ──────────────────────────────────────────
+def get_fire_smoke_model():
+    global _fire_smoke_model, _fire_smoke_model_failed
+    if _fire_smoke_model is not None or _fire_smoke_model_failed:
+        return _fire_smoke_model
+    with _models_lock:
+        if _fire_smoke_model is not None or _fire_smoke_model_failed:
+            return _fire_smoke_model
+        s = get_settings()
+        _fire_smoke_model = _load_model_safe("_fire_smoke_model", s.fire_smoke_model, "Fire/Smoke Model")
+        if _fire_smoke_model is None:
+            _fire_smoke_model_failed = True
+    return _fire_smoke_model
+
+
+def get_firearm_model():
+    global _firearm_model, _firearm_model_failed
+    if _firearm_model is not None or _firearm_model_failed:
+        return _firearm_model
+    with _models_lock:
+        if _firearm_model is not None or _firearm_model_failed:
+            return _firearm_model
+        s = get_settings()
+        _firearm_model = _load_model_safe("_firearm_model", s.firearm_model, "Firearm Model")
+        if _firearm_model is None:
+            _firearm_model_failed = True
+    return _firearm_model
+
+
+def get_fight_model():
+    global _fight_model, _fight_model_failed
+    if _fight_model is not None or _fight_model_failed:
+        return _fight_model
+    with _models_lock:
+        if _fight_model is not None or _fight_model_failed:
+            return _fight_model
+        s = get_settings()
+        _fight_model = _load_model_safe("_fight_model", s.fight_model, "Violence/Fight Model")
+        if _fight_model is None:
+            _fight_model_failed = True
+    return _fight_model
+
+
+# ─── 1. Fire and Smoke Detection (Pretrained Model + Chromatic Fallback) ─────
+
+def detect_fire_and_smoke(frame_bgr: np.ndarray) -> list[ThreatEvent]:
+    """
+    Detects fire and smoke using fine-tuned YOLOv8n (rabahdev/fire-smoke-yolov8n).
+    Classes: 0 -> smoke, 1 -> fire.
+    Complemented with chromatic red-spectrum flame segmentation as fallback.
+    """
+    s = get_settings()
+    if not s.fire_detection_enabled:
+        return []
+
+    events: list[ThreatEvent] = []
+    model = get_fire_smoke_model()
+
+    if model is not None:
+        try:
+            min_c = min(s.fire_conf_min, s.smoke_conf_min)
+            results = model.predict(frame_bgr, conf=min_c, verbose=False)
+            if results and results[0].boxes is not None:
+                r = results[0]
+                for box in r.boxes:
+                    cls_id = int(box.cls[0])
+                    conf = float(box.conf[0])
+                    x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
+                    label_name = r.names.get(cls_id, "").lower()
+
+                    if "fire" in label_name and conf >= s.fire_conf_min:
+                        events.append(
+                            ThreatEvent(
+                                threat_type="fire",
+                                label="Active Fire Hazard Detected",
+                                severity="critical" if conf >= 0.70 else "high",
+                                confidence=round(conf, 3),
+                                bbox=(x1, y1, x2, y2),
+                                details=f"YOLOv8 Fire classifier: {conf:.1%} confidence",
+                                extra={"model": "fire_smoke_yolov8n", "class": "fire"},
+                            )
+                        )
+                    elif "smoke" in label_name and conf >= s.smoke_conf_min:
+                        events.append(
+                            ThreatEvent(
+                                threat_type="smoke",
+                                label="Smoke Inhalation Hazard Detected",
+                                severity="high" if conf >= 0.65 else "medium",
+                                confidence=round(conf, 3),
+                                bbox=(x1, y1, x2, y2),
+                                details=f"YOLOv8 Smoke plume classifier: {conf:.1%} confidence",
+                                extra={"model": "fire_smoke_yolov8n", "class": "smoke"},
+                            )
+                        )
+        except Exception as exc:
+            log.warning("Fire/Smoke YOLO model inference error: %s", exc)
+
+    # Secondary chromatic flame segmentation if no fire was detected by YOLO
+    if not any(e.threat_type == "fire" for e in events):
+        chromatic_flames = detect_flame_anomalies(frame_bgr)
+        events.extend(chromatic_flames)
+
+    return events
+
 
 def detect_flame_anomalies(frame_bgr: np.ndarray) -> list[ThreatEvent]:
     """
@@ -76,33 +201,26 @@ def detect_flame_anomalies(frame_bgr: np.ndarray) -> list[ThreatEvent]:
     Flames exhibit dominant red spectrum (R > 170, R > G > B), high saturation
     in orange/yellow/red hues (HSV H: 0-28, S > 60, V > 175).
     """
-    s = get_settings()
-    if not s.fire_detection_enabled:
-        return []
-
     h_img, w_img = frame_bgr.shape[:2]
     total_pixels = h_img * w_img
 
-    # HSV color thresholding for flame hues
     hsv = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2HSV)
     lower_flame = np.array([0, 60, 175], dtype=np.uint8)
     upper_flame = np.array([28, 255, 255], dtype=np.uint8)
     hsv_mask = cv2.inRange(hsv, lower_flame, upper_flame)
 
-    # RGB chrominance check (R channel dominant over G and B)
     b, g, r = cv2.split(frame_bgr)
     rgb_rule = (r > 170) & (r > g) & (g >= b)
     combined = cv2.bitwise_and(hsv_mask, hsv_mask, mask=rgb_rule.astype(np.uint8) * 255)
 
-    # Smooth out noise
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     combined = cv2.morphologyEx(combined, cv2.MORPH_OPEN, kernel)
 
     contours, _ = cv2.findContours(combined, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     events: list[ThreatEvent] = []
 
-    min_area = total_pixels * 0.003   # at least 0.3% of camera resolution
-    max_area = total_pixels * 0.40    # ignore massive screen flash / sunlight
+    min_area = total_pixels * 0.003
+    max_area = total_pixels * 0.40
 
     for cnt in contours:
         area = cv2.contourArea(cnt)
@@ -117,13 +235,182 @@ def detect_flame_anomalies(frame_bgr: np.ndarray) -> list[ThreatEvent]:
                     confidence=conf,
                     bbox=(float(x), float(y), float(x + w), float(y + h)),
                     details=f"Flame chromatic signature: {int(area)} px area",
+                    extra={"method": "chromatic_segmentation"},
                 )
             )
 
     return events
 
 
-# ─── Pose-Based Fall Detection ───────────────────────────────────────────────
+# ─── 2. Firearm and Weapon Detection ─────────────────────────────────────────
+
+def detect_firearms_and_weapons(
+    frame_bgr: np.ndarray,
+    base_detections: list[Detection]
+) -> list[ThreatEvent]:
+    """
+    Identifies weapons:
+      1. Firearms (Handguns, Rifles) via fine-tuned Subh775/Firearm_Detection_Yolov8n.
+      2. Sharp & Impact weapons (Knife, Baseball bat, Scissors) via base YOLOv8n.
+    """
+    s = get_settings()
+    if not s.weapon_detection_enabled:
+        return []
+
+    events: list[ThreatEvent] = []
+
+    # 1. Evaluate base detections for bladed / impact weapons
+    for det in base_detections:
+        lbl = det.label.lower()
+        if lbl == "knife":
+            events.append(
+                ThreatEvent(
+                    threat_type="weapon",
+                    label="Edged Weapon Detected (Knife)",
+                    severity="critical" if det.confidence >= 0.60 else "high",
+                    confidence=round(det.confidence, 3),
+                    bbox=det.bbox,
+                    details="Bladed knife weapon classified by YOLOv8",
+                    extra={"weapon_type": "knife"},
+                )
+            )
+        elif lbl == "baseball bat":
+            events.append(
+                ThreatEvent(
+                    threat_type="weapon",
+                    label="Blunt Impact Weapon (Bat)",
+                    severity="high" if det.confidence >= 0.55 else "medium",
+                    confidence=round(det.confidence, 3),
+                    bbox=det.bbox,
+                    details="Blunt impact weapon detected in surveillance field",
+                    extra={"weapon_type": "bat"},
+                )
+            )
+        elif lbl == "scissors":
+            events.append(
+                ThreatEvent(
+                    threat_type="weapon",
+                    label="Sharp Tool (Scissors)",
+                    severity="medium",
+                    confidence=round(det.confidence, 3),
+                    bbox=det.bbox,
+                    details="Sharp pointed tool classified by YOLOv8",
+                    extra={"weapon_type": "scissors"},
+                )
+            )
+
+    # 2. Run dedicated Firearm Model
+    firearm_m = get_firearm_model()
+    if firearm_m is not None:
+        try:
+            results = firearm_m.predict(frame_bgr, conf=s.firearm_conf_min, verbose=False)
+            if results and results[0].boxes is not None:
+                for box in results[0].boxes:
+                    conf = float(box.conf[0])
+                    x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
+                    events.append(
+                        ThreatEvent(
+                            threat_type="firearm",
+                            label="Firearm Detected (Gun)",
+                            severity="critical",
+                            confidence=round(conf, 3),
+                            bbox=(x1, y1, x2, y2),
+                            details=f"Firearm classified by fine-tuned YOLOv8 ({conf:.1%} conf)",
+                            extra={"weapon_type": "firearm"},
+                        )
+                    )
+        except Exception as exc:
+            log.warning("Firearm model inference error: %s", exc)
+
+    return events
+
+
+# ─── 3. Violence & Altercation Detection (With Temporal Window) ─────────────
+
+def detect_violence_and_fighting(
+    frame_bgr: np.ndarray,
+    ts_sec: float,
+    tracker_state: Optional[dict] = None,
+) -> list[ThreatEvent]:
+    """
+    Detects physical fights and violence using Musawer14/fight_detection_yolov8.
+    Applies a temporal state machine to require confirmation across >= 2 frames
+    within violence_temporal_window_sec, eliminating single-frame false alarms
+    caused by running, sports, or dancing.
+    """
+    s = get_settings()
+    if not s.violence_detection_enabled:
+        return []
+
+    fight_m = get_fight_model()
+    if fight_m is None:
+        return []
+
+    events: list[ThreatEvent] = []
+
+    try:
+        results = fight_m.predict(frame_bgr, conf=s.violence_conf_min, verbose=False)
+        if not results or results[0].boxes is None:
+            return []
+
+        r = results[0]
+        detected_violence_boxes = []
+
+        for box in r.boxes:
+            cls_id = int(box.cls[0])
+            conf = float(box.conf[0])
+            label_name = r.names.get(cls_id, "").lower()
+
+            # The model predicts classes: {0: 'non_violence', 1: 'violence'}
+            if "violence" in label_name and "non" not in label_name and conf >= s.violence_conf_min:
+                x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
+                detected_violence_boxes.append((conf, (x1, y1, x2, y2)))
+
+        if detected_violence_boxes:
+            best_conf, best_bbox = max(detected_violence_boxes, key=lambda item: item[0])
+
+            # Apply temporal confirmation window
+            if tracker_state is not None:
+                history = tracker_state.setdefault("violence_hits", [])
+                history.append(ts_sec)
+                # Keep only hits within window
+                window = s.violence_temporal_window_sec
+                recent_hits = [t for t in history if ts_sec - t <= window]
+                tracker_state["violence_hits"] = recent_hits
+
+                # Verify temporal threshold
+                if len(recent_hits) >= s.violence_min_hits:
+                    events.append(
+                        ThreatEvent(
+                            threat_type="violence",
+                            label="Physical Altercation / Violence Detected",
+                            severity="critical" if best_conf >= 0.70 else "high",
+                            confidence=round(best_conf, 3),
+                            bbox=best_bbox,
+                            details=f"Violence classifier verified ({len(recent_hits)} frame hits in {window:.1f}s)",
+                            extra={"hits": len(recent_hits)},
+                        )
+                    )
+            else:
+                # If no tracker_state provided, report directly
+                events.append(
+                    ThreatEvent(
+                        threat_type="violence",
+                        label="Physical Altercation / Violence Detected",
+                        severity="high",
+                        confidence=round(best_conf, 3),
+                        bbox=best_bbox,
+                        details=f"Violence classifier: {best_conf:.1%} confidence",
+                    )
+                )
+
+    except Exception as exc:
+        log.warning("Violence model inference error: %s", exc)
+
+    return events
+
+
+# ─── 4. Pose-Based Fall Detection ────────────────────────────────────────────
 
 def detect_falls_with_pose(
     frame_bgr: np.ndarray,
@@ -136,19 +423,15 @@ def detect_falls_with_pose(
       1. Torso inclination angle >= fall_torso_angle_min_deg (vector from hip to shoulder
          is tilted > 58 deg relative to vertical, indicating horizontal body posture).
       2. Bounding box aspect ratio (width / height) >= fall_aspect_ratio_min (>= 1.10).
-      3. Keypoint vertical spread is collapsed close to floor/ground.
-    Returns:
-      (fall_events, skeleton_keypoints_for_hud)
     """
     s = get_settings()
     if not s.fall_detection_enabled:
         return [], []
 
-    pose_model = _load_pose_model()
+    pose_model = get_pose_model()
     if pose_model is None:
         return [], []
 
-    h_img, w_img = frame_bgr.shape[:2]
     events: list[ThreatEvent] = []
     skeletons: list[dict] = []
 
@@ -170,16 +453,11 @@ def detect_falls_with_pose(
             bh = max(y2 - y1, 1.0)
             aspect_ratio = bw / bh
 
-            kp = kpts_xy[idx]  # shape (17, 2)
+            kp = kpts_xy[idx]
             kp_c = kpts_conf[idx] if kpts_conf is not None else np.ones(17)
 
-            # Store for skeleton drawing
             skeletons.append({"bbox": (x1, y1, x2, y2), "kpts": kp, "conf": conf, "is_fall": False})
 
-            # Key indices (COCO):
-            # 5: left shoulder, 6: right shoulder
-            # 11: left hip, 12: right hip
-            # 15: left ankle, 16: right ankle
             ls, rs = kp[5], kp[6]
             lh, rh = kp[11], kp[12]
 
@@ -188,7 +466,6 @@ def detect_falls_with_pose(
 
             torso_angle = 0.0
             if has_shoulders and has_hips:
-                # Shoulder midpoint
                 if kp_c[5] > 0.25 and kp_c[6] > 0.25:
                     sx, sy = (ls[0] + rs[0]) / 2.0, (ls[1] + rs[1]) / 2.0
                 elif kp_c[5] > 0.25:
@@ -196,7 +473,6 @@ def detect_falls_with_pose(
                 else:
                     sx, sy = rs[0], rs[1]
 
-                # Hip midpoint
                 if kp_c[11] > 0.25 and kp_c[12] > 0.25:
                     hx, hy = (lh[0] + rh[0]) / 2.0, (lh[1] + rh[1]) / 2.0
                 elif kp_c[11] > 0.25:
@@ -206,11 +482,8 @@ def detect_falls_with_pose(
 
                 dx = abs(sx - hx)
                 dy = abs(sy - hy)
-                # Angle relative to vertical (0 deg = standing upright, 90 deg = lying flat)
                 torso_angle = math.degrees(math.atan2(dx, max(dy, 1e-4)))
 
-            # Fall condition:
-            # High torso inclination angle OR significantly wide aspect ratio with low vertical height
             is_torso_fallen = (torso_angle >= s.fall_torso_angle_min_deg)
             is_aspect_fallen = (aspect_ratio >= s.fall_aspect_ratio_min)
 
@@ -236,16 +509,14 @@ def detect_falls_with_pose(
     return events, skeletons
 
 
-# ─── Trajectory Tracking & Polygon Zone Intrusion ───────────────────────────
+# ─── 5. Trajectory Tracking & Polygon Zone Intrusion ─────────────────────────
 
 def get_polygon_pixel_points(polygon_norm: list[tuple[float, float]], w_img: int, h_img: int) -> np.ndarray:
-    """Convert normalized (0..1) polygon coordinates to integer pixel coordinates."""
     pts = [[int(x * w_img), int(y * h_img)] for x, y in polygon_norm]
     return np.array(pts, dtype=np.int32)
 
 
 def is_point_inside_polygon(pt: tuple[float, float], poly_pts: np.ndarray) -> bool:
-    """Tests whether (x, y) is inside the polygon boundary."""
     dist = cv2.pointPolygonTest(poly_pts, (float(pt[0]), float(pt[1])), False)
     return dist >= 0
 
@@ -259,8 +530,7 @@ def update_person_trajectories_and_zones(
     max_match_dist_px: float = 85.0,
 ) -> tuple[list[ThreatEvent], list[ThreatEvent]]:
     """
-    Tracks persons across frames, maintaining unique track IDs and spatial history.
-    Detects:
+    Tracks persons across frames:
       1. Restricted Zone Intrusion: Triggered ONLY when a person transitions from outside -> inside.
       2. Prolonged Loitering: Triggered when stationary in zone > loitering_threshold_sec.
     """
@@ -268,22 +538,18 @@ def update_person_trajectories_and_zones(
     zone_events: list[ThreatEvent] = []
     loiter_events: list[ThreatEvent] = []
 
-    # Get active polygon in pixels
     poly_pts = get_polygon_pixel_points(s.restricted_polygon, w_img, h_img)
-
     tracks = tracker_state.setdefault("tracks", [])
     next_track_id = tracker_state.setdefault("next_track_id", 1)
 
-    # Current detections with bottom centroid (feet contact point)
     current_items = []
     for p in persons:
         x1, y1, x2, y2 = p.bbox
         cx = (x1 + x2) / 2.0
-        cy = y2  # contact with ground
+        cy = y2
         in_zone = is_point_inside_polygon((cx, cy), poly_pts)
         current_items.append({"cx": cx, "cy": cy, "det": p, "in_zone": in_zone})
 
-    # Match current detections to existing tracks by Euclidean centroid distance
     updated_tracks = []
     used_indices = set()
 
@@ -311,16 +577,12 @@ def update_person_trajectories_and_zones(
             track["bbox"] = item["det"].bbox
             track["confidence"] = item["det"].confidence
             track["positions"].append((item["cx"], item["cy"], ts_sec))
-            # Keep recent positions
             if len(track["positions"]) > 30:
                 track["positions"] = track["positions"][-30:]
 
-            # ── Zone Intrusion Check ──
-            # Intrusion occurs on the transition from OUTSIDE to INSIDE the polygon
-            # OR if newly detected already inside and never alerted
+            # Zone intrusion occurs when crossing into zone
             if s.restricted_zone_enabled:
                 if curr_in_zone and not track.get("alerted_zone", False):
-                    # Person just crossed boundary into zone
                     track["alerted_zone"] = True
                     zone_events.append(
                         ThreatEvent(
@@ -334,18 +596,16 @@ def update_person_trajectories_and_zones(
                         )
                     )
                 elif not curr_in_zone and track.get("alerted_zone", False):
-                    # Person stepped out; reset flag so if they re-enter, a new incident can be logged
                     track["alerted_zone"] = False
 
             track["in_zone"] = curr_in_zone
 
-            # ── Loitering Check (Only applies inside monitored perimeter zone) ──
+            # Loitering check (only inside monitored perimeter)
             duration = ts_sec - track["first_seen"]
             if curr_in_zone and duration >= s.loitering_threshold_sec and not track.get("alerted_loiter", False):
-                # Verify stationary (distance between first and current position < threshold)
                 first_cx, first_cy, _ = track["positions"][0]
                 total_disp = math.hypot(track["cx"] - first_cx, track["cy"] - first_cy)
-                if total_disp < 90.0:  # remained within 90 px circle
+                if total_disp < 90.0:
                     track["alerted_loiter"] = True
                     loiter_events.append(
                         ThreatEvent(
@@ -361,11 +621,9 @@ def update_person_trajectories_and_zones(
 
             updated_tracks.append(track)
         else:
-            # Person not seen in this frame; keep for 4.0s before removing
             if ts_sec - track["last_seen"] < 4.0:
                 updated_tracks.append(track)
 
-    # Add remaining unmatched current detections as new tracks
     for i, item in enumerate(current_items):
         if i not in used_indices:
             tid = next_track_id
@@ -373,7 +631,6 @@ def update_person_trajectories_and_zones(
             curr_in_zone = item["in_zone"]
             alerted_zone = False
 
-            # If person first appears already inside the restricted zone
             if s.restricted_zone_enabled and curr_in_zone:
                 alerted_zone = True
                 zone_events.append(
@@ -417,13 +674,14 @@ def analyze_frame_threats(
     tracker_state: Optional[dict] = None,
 ) -> tuple[list[ThreatEvent], list[Detection]]:
     """
-    Master threat analysis entrypoint.
-    Evaluates:
-      1. Physical Weapons (knife, baseball bat, scissors) via YOLOv8.
-      2. Posture & Fall Detection (collapse, prone orientation) via YOLOv8-pose.
-      3. Trajectory & Polygon Restricted Zone Intrusion via tracking.
-      4. Environmental Fire & Flame Anomalies via chromatic segmentation.
-      5. Behavioral Loitering & Crowd Gathering.
+    Unified multi-model threat analysis entrypoint.
+    Executes:
+      1. Fire & Smoke Hazard Detection (Model + Chromatic)
+      2. Weapon & Firearm Detection (Dedicated Firearm Model + Base COCO)
+      3. Violence & Physical Fight Detection (Model + Temporal confirmation)
+      4. Posture & Fall Detection (YOLOv8-pose)
+      5. Spatial Polygon Restricted-Zone Intrusion & Loitering
+      6. Crowd Density Clustering
     Returns:
       (threat_events, normal_detections)
     """
@@ -436,74 +694,52 @@ def analyze_frame_threats(
     persons: list[Detection] = []
     vehicles: list[Detection] = []
 
-    # 1. Parse direct YOLO object detections
+    # 1. Parse base YOLO object detections
     for det in detections:
-        label_lower = det.label.lower()
-
-        # Weapon detection: direct physical threat
-        if label_lower == "knife":
-            threat_events.append(
-                ThreatEvent(
-                    threat_type="weapon",
-                    label="Weapon Detected (Knife)",
-                    severity="critical" if det.confidence >= 0.55 else "high",
-                    confidence=det.confidence,
-                    bbox=det.bbox,
-                    details="Sharp bladed weapon detected by YOLOv8",
-                )
-            )
-        elif label_lower == "baseball bat":
-            threat_events.append(
-                ThreatEvent(
-                    threat_type="weapon",
-                    label="Suspicious Object (Bat / Blunt Weapon)",
-                    severity="high" if det.confidence >= 0.50 else "medium",
-                    confidence=det.confidence,
-                    bbox=det.bbox,
-                    details="Blunt impact weapon detected in surveillance zone",
-                )
-            )
-        elif label_lower == "scissors":
-            threat_events.append(
-                ThreatEvent(
-                    threat_type="weapon",
-                    label="Potential Weapon (Sharp Tool)",
-                    severity="medium",
-                    confidence=det.confidence,
-                    bbox=det.bbox,
-                    details="Sharp pointed tool classified by YOLOv8",
-                )
-            )
-        elif label_lower == "person":
+        lbl = det.label.lower()
+        if lbl == "person":
             persons.append(det)
-        elif label_lower in ("car", "truck", "bus", "motorcycle"):
+        elif lbl in ("car", "truck", "bus", "motorcycle"):
             vehicles.append(det)
+        elif lbl in ("knife", "baseball bat", "scissors"):
+            pass  # handled in weapon detector
         else:
             normal_objects.append(det)
 
-    # 2. Postural Fall Detection via YOLOv8-pose
-    fall_events, skeletons = detect_falls_with_pose(frame_bgr, ts_sec, tracker_state)
-    threat_events.extend(fall_events)
-    if tracker_state is not None:
-        tracker_state["latest_skeletons"] = skeletons
-
-    # 3. Spatial & Trajectory Tracking: Polygon Zone Intrusion & Loitering
     if tracker_state is None:
         tracker_state = {}
 
+    # 2. Fire and Smoke Detection
+    fire_smoke_events = detect_fire_and_smoke(frame_bgr)
+    threat_events.extend(fire_smoke_events)
+
+    # 3. Weapons and Firearms Detection
+    weapon_events = detect_firearms_and_weapons(frame_bgr, detections)
+    threat_events.extend(weapon_events)
+
+    # 4. Violence & Fighting Detection
+    violence_events = detect_violence_and_fighting(frame_bgr, ts_sec, tracker_state)
+    threat_events.extend(violence_events)
+
+    # 5. Fall Detection via YOLOv8-pose
+    fall_events, skeletons = detect_falls_with_pose(frame_bgr, ts_sec, tracker_state)
+    threat_events.extend(fall_events)
+    tracker_state["latest_skeletons"] = skeletons
+
+    # 6. Polygon Zone Intrusion & Loitering
     zone_events, loiter_events = update_person_trajectories_and_zones(
         persons, ts_sec, tracker_state, w_img, h_img
     )
     threat_events.extend(zone_events)
     threat_events.extend(loiter_events)
 
-    # Intruding persons are already part of threat_events; non-intruding are normal objects
-    intruded_bboxes = {ev.bbox for ev in zone_events}
+    # Separate intruding/fallen persons from normal pedestrians
+    intruded_bboxes = {ev.bbox for ev in zone_events + fall_events}
     for p in persons:
         if p.bbox not in intruded_bboxes:
             normal_objects.append(p)
 
-    # 4. Crowd Gathering Detection (>= crowd_threshold_count)
+    # 7. Crowd Gathering Detection
     if len(persons) >= s.crowd_threshold_count:
         all_x1 = min(p.bbox[0] for p in persons)
         all_y1 = min(p.bbox[1] for p in persons)
@@ -521,11 +757,7 @@ def analyze_frame_threats(
             )
         )
 
-    # 5. Environmental Fire / Flame Anomaly Detection
-    flame_threats = detect_flame_anomalies(frame_bgr)
-    threat_events.extend(flame_threats)
-
-    # 6. Vehicles in restricted zone
+    # 8. Vehicles in restricted zone
     poly_pts = get_polygon_pixel_points(s.restricted_polygon, w_img, h_img)
     for v in vehicles:
         vx1, vy1, vx2, vy2 = v.bbox
@@ -558,11 +790,7 @@ def draw_security_hud(
     tracker_state: Optional[dict] = None,
 ) -> np.ndarray:
     """
-    Renders professional CCTV surveillance HUD:
-      - Semi-transparent colored polygon perimeter for security zone
-      - Green/cyan bounding boxes for normal detected persons/vehicles with track IDs
-      - Skeletal pose keypoints (if available)
-      - Flashing / vibrant Red/Orange alert badges for active verified threats
+    Renders professional CCTV surveillance HUD with distinct threat badges.
     """
     canvas = frame_bgr.copy()
     h_img, w_img = canvas.shape[:2]
@@ -572,19 +800,14 @@ def draw_security_hud(
     if draw_zone and s.restricted_zone_enabled:
         poly_pts = get_polygon_pixel_points(s.restricted_polygon, w_img, h_img)
 
-        # Semi-transparent tinted fill
         overlay = canvas.copy()
         cv2.fillPoly(overlay, [poly_pts], (0, 0, 160))
         cv2.addWeighted(overlay, 0.12, canvas, 0.88, 0, canvas)
-
-        # Crisp polygon perimeter boundary
         cv2.polylines(canvas, [poly_pts], isClosed=True, color=(0, 180, 255), thickness=2, lineType=cv2.LINE_AA)
 
-        # Polygon corner markers
         for pt in poly_pts:
             cv2.circle(canvas, (int(pt[0]), int(pt[1])), 4, (0, 220, 255), -1, cv2.LINE_AA)
 
-        # Label tag near polygon top
         min_x = int(np.min(poly_pts[:, 0]))
         min_y = int(np.min(poly_pts[:, 1]))
         tag_text = "RESTRICTED SECURITY ZONE (POLYGON)"
@@ -617,22 +840,26 @@ def draw_security_hud(
             cv2.FONT_HERSHEY_SIMPLEX, 0.42, color, 1, cv2.LINE_AA
         )
 
-    # 4. Draw Active Threat Events (Bold Red / Orange Alert Badges)
-    sev_colors = {
-        "critical": (0, 0, 255),       # Bright Red
-        "high":     (0, 100, 255),     # Deep Orange
-        "medium":   (0, 200, 255),     # Amber / Yellow
-        "low":      (255, 150, 0),     # Cyan
+    # 4. Draw Active Threat Events (Distinct Colors per Threat Category)
+    threat_colors = {
+        "fire":              (0, 0, 255),     # Flame Red
+        "smoke":             (60, 100, 200),  # Grey-Orange Plume
+        "firearm":           (0, 0, 255),     # Crimson Red
+        "weapon":            (0, 50, 220),    # Dark Red
+        "violence":          (180, 0, 220),   # Magenta / Violent Alert
+        "zone_intrusion":    (0, 140, 255),   # Deep Orange
+        "fall_detected":     (0, 180, 255),   # Amber Yellow
+        "loitering":         (0, 220, 255),   # Yellow
+        "crowd_gathering":   (200, 100, 255), # Purple
+        "vehicle_intrusion": (255, 180, 0),   # Cyan
     }
 
     for ev in threat_events:
         x1, y1, x2, y2 = [int(v) for v in ev.bbox]
-        color = sev_colors.get(ev.severity, (0, 0, 255))
+        color = threat_colors.get(ev.threat_type, (0, 0, 255))
 
-        # Prominent alert rectangle
         cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2, cv2.LINE_AA)
 
-        # Header tag background
         title = f"! {ev.label.upper()} ({ev.confidence:.0%})"
         (tw, th), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, 0.46, 1)
         tag_y1 = max(y1 - th - 10, 0)

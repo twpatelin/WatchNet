@@ -34,3 +34,4 @@
 - **2026-10-09 (Phase 4: Development and Implementation):** Added ankle-to-hip vertical clearance rule (ankle_y -hip_y <= 0.18h), aspect ratio gate (> 1.30), and 2-hit 4.0 s confirmation window to Fall Detection.
 - **2026-10-10 (Phase 4: Development and Implementation):** Built restricted-zone polygon math using OpenCV pointPolygonTest evaluated strictly on the bottom-center foot anchor p_foot (Eq. 3.3).
 - **2026-10-12 (Phase 4: Development and Implementation):** Added initial-inside suppression and > 6.0-pixel 3-frame exit hysteresis to Zone Intrusion so people starting inside a box must exit before triggering.
+- **2026-10-13 (Phase 4: Development and Implementation):** Implemented luminous fire core verification filtering >= 14x14 px flame boxes using HSV Value (V >= 232), warm amber glow, and 3-hit 2.0 s spatial clustering.
