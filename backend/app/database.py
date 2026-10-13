@@ -35,6 +35,7 @@ def init_db(db_path: Path) -> None:
             location    TEXT    NOT NULL DEFAULT '',
             source_type TEXT    NOT NULL DEFAULT 'upload',   -- upload | webcam | rtsp
             source_url  TEXT    NOT NULL DEFAULT '',
+            restricted_zone TEXT NOT NULL DEFAULT '',        -- JSON array of normalized polygon points [[x,y],...]
             active      INTEGER NOT NULL DEFAULT 1,
             created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
         );
@@ -81,6 +82,11 @@ def init_db(db_path: Path) -> None:
             created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
         );
         """)
+
+        # Migration check for existing cameras table
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(cameras)").fetchall()]
+        if "restricted_zone" not in cols:
+            conn.execute("ALTER TABLE cameras ADD COLUMN restricted_zone TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
