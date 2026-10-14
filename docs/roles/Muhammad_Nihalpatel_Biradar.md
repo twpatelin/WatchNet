@@ -35,3 +35,4 @@
 - **2026-10-10 (Phase 4: Development and Implementation):** Built restricted-zone polygon math using OpenCV pointPolygonTest evaluated strictly on the bottom-center foot anchor p_foot (Eq. 3.3).
 - **2026-10-12 (Phase 4: Development and Implementation):** Added initial-inside suppression and > 6.0-pixel 3-frame exit hysteresis to Zone Intrusion so people starting inside a box must exit before triggering.
 - **2026-10-13 (Phase 4: Development and Implementation):** Implemented luminous fire core verification filtering >= 14x14 px flame boxes using HSV Value (V >= 232), warm amber glow, and 3-hit 2.0 s spatial clustering.
+- **2026-10-14 (Phase 4: Development and Implementation):** Tested experimental multi-threat models (firearm_yolov8n.pt, knife_yolov8n.pt, fight_yolov8n.pt) alongside core categories during exploratory trials.
