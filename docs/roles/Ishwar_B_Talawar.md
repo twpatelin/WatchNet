@@ -35,3 +35,4 @@
 - **2026-10-10 (Phase 4: Development and Implementation):** Implemented 30-worker LAN subnet scanner (/api/live/ discover) probing port 8080/4747 smartphone cameras within ~0.25 s per IP host.
 - **2026-10-12 (Phase 4: Development and Implementation):** Added backend polygon geometric validation (PUT /api/ live/cameras/{cam}/zone) blocking zero-area or self-intersecting polygons.
 - **2026-10-13 (Phase 4: Development and Implementation):** Added /api/auth/me/mobile endpoint saving user alert phone numbers cleanly in SQLite and refreshing local profile payloads.
+- **2026-10-14 (Phase 4: Development and Implementation):** Integrated WebSocket real-time alert broadcaster (/api/live/ cameras/{cam}/ws) pushing live detection telemetry, video clip updates, and SMS statuses.

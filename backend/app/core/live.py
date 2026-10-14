@@ -154,7 +154,8 @@ def _process_frame_ai(
 
     # 2. Run WatchNet Threat Engine
     threat_events, normal_objects = analyze_frame_threats(
-        frame_bgr, raw_detections, ts_sec, status.tracker_state
+        frame_bgr, raw_detections, ts_sec, status.tracker_state,
+        source_tag=status.name, frame_idx=frame_idx
     )
 
     if threat_events:
@@ -185,6 +186,10 @@ def _process_frame_ai(
         # Cooldown check: avoid duplicate alerts for continuous event
         last_alert = status.last_incident_ts.get(ev.threat_type, 0.0)
         if now - last_alert < s.incident_cooldown_sec:
+            log.info(
+                "[DIAGNOSTIC] [%s #%d] Model: %s | Class: %s | Conf: %.1f%% | BBox: %s | Decision: REJECTED (Reason: incident cooldown active, %.1fs < %.1fs) | Saved to DB: NO",
+                status.name, frame_idx, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, now - last_alert, s.incident_cooldown_sec
+            )
             continue
         status.last_incident_ts[ev.threat_type] = now
 
@@ -221,6 +226,11 @@ def _process_frame_ai(
                 ),
             )
             incident_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+        log.info(
+            "[DIAGNOSTIC] [%s #%d] Model: %s | Class: %s | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED | Saved to DB: YES (Incident #%d, Evidence: %s)",
+            status.name, frame_idx, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, incident_id, ev_rel
+        )
 
         event_payload = {
             "type": "detection",
