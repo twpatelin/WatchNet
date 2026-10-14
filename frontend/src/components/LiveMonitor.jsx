@@ -11,13 +11,46 @@
  *   - Audio alert chime toggle for security evaluations
  *   - Stream URL auto-normalization & live testing
  */
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useCallback, Component } from 'react';
 import {
   Camera, Wifi, WifiOff, Play, Square, Settings, AlertTriangle,
   CheckCircle, XCircle, RefreshCw, Eye, Loader, Volume2, VolumeX, ShieldAlert
 } from 'lucide-react';
 import { useAuth, isOperator } from '../auth.jsx';
 import * as API from '../api.js';
+
+class LiveErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error("LiveMonitor render error:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="rounded-xl border border-red-800 bg-red-950/30 p-6 text-center space-y-3">
+          <ShieldAlert size={36} className="text-red-400 mx-auto" />
+          <h3 className="text-lg font-bold text-red-200">Live Surveillance View Encountered An Issue</h3>
+          <p className="text-slate-300 text-xs max-w-md mx-auto">
+            {this.state.error?.message || "An unexpected error occurred while initializing camera monitors."}
+          </p>
+          <button
+            onClick={() => this.setState({ hasError: false, error: null })}
+            className="btn-secondary text-xs px-4 py-2 mt-2"
+          >
+            Retry Loading Cameras
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // ─── Camera Definitions ───────────────────────────────────────────────────
 const CAMERAS = [
@@ -61,6 +94,14 @@ function playSecurityChime() {
 
 // ─── Main Live Monitoring Page ─────────────────────────────────────────────
 export default function LiveMonitor() {
+  return (
+    <LiveErrorBoundary>
+      <LiveMonitorContent />
+    </LiveErrorBoundary>
+  );
+}
+
+function LiveMonitorContent() {
   const { user } = useAuth();
   const canEdit = isOperator(user);
 
@@ -71,9 +112,10 @@ export default function LiveMonitor() {
   const fetchCameras = useCallback(async () => {
     try {
       const data = await API.listCameras();
-      setDbCameras(data);
+      setDbCameras(Array.isArray(data) ? data : []);
     } catch (e) {
       console.error('Failed to load camera registry:', e);
+      setDbCameras([]);
     } finally {
       setLoading(false);
     }
@@ -336,14 +378,14 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
   const handleWebcamDetection = useCallback((newEvents) => {
     if (!newEvents || newEvents.length === 0) return;
     for (const ev of newEvents) {
-      triggerSiren();
+      onThreatDetected?.(ev);
       setEvents(prev => {
         if (prev.some(x => x.incident_id === ev.incident_id)) return prev;
         return [ev, ...prev.slice(0, 19)];
       });
     }
     onRefresh?.();
-  }, [onRefresh, triggerSiren]);
+  }, [onRefresh, onThreatDetected]);
 
   // Status visual badge
   const statusBadge = {

@@ -35,3 +35,4 @@
 - **2026-10-10 (Phase 4: Development and Implementation):** Implemented interactive SVG Draw Zone overlay on Camera 2-5 live cards using normalized 1000 x 1000 coordinates synced with ResizeObserver.
 - **2026-10-12 (Phase 4: Development and Implementation):** Added top navigation red alert counter badge (Incidents) and Mute/Unmute Audio Alarm toggle button in the header bar
 - **2026-10-13 (Phase 4: Development and Implementation):** suppression logic inside notification handlers. Implemented System Settings & Critical SMS Alerts page + quick Add SMS Phone modal dialog showing Green/Yellow/ Red alert thresholds.
+- **2026-10-14 (Phase 4: Development and Implementation):** Wired WebSocket client listeners inside LiveMonitor cards displaying live RECENT AI DETECTIONS entries and red critical alert banners.
