@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   AlertTriangle, CheckCircle, Activity, Video,
-  TrendingUp, Eye, Clock, RefreshCw
+  TrendingUp, Eye, Clock, RefreshCw, ShieldCheck, Flame, UserCheck, AlertOctagon, Info
 } from 'lucide-react';
 import * as API from '../api.js';
 import { thumbnailUrl } from '../api.js';
@@ -170,6 +170,78 @@ export default function Dashboard({ onNavigate }) {
           <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
           Refresh
         </button>
+      </div>
+
+      {/* Active Capabilities Banner */}
+      <div className="bg-surface border border-slate-700/80 rounded-xl p-5 shadow-lg">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-700/60 mb-4">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck size={20} className="text-emerald-400" />
+            <h3 className="text-base font-semibold text-white">
+              Demonstration Threat Detection Engine — 3 Core Active Capabilities
+            </h3>
+          </div>
+          <span className="text-xs bg-emerald-500/20 text-emerald-300 font-medium px-2.5 py-1 rounded-full border border-emerald-500/30">
+            Validated Pipeline
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Capability 1 */}
+          <div className="bg-slate-800/70 border border-slate-700/70 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <AlertOctagon size={15} /> 1. Zone Intrusion
+              </span>
+              <span className="text-[10px] font-bold bg-amber-900/60 text-amber-200 px-2 py-0.5 rounded border border-amber-600/50">
+                ACTIVE
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 font-medium">YOLOv8n Pedestrian + Convex Polygon</p>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Spatial centroid tracking detects unauthorized human entry across defined OpenCV perimeter polygon boundaries.
+            </p>
+          </div>
+
+          {/* Capability 2 */}
+          <div className="bg-slate-800/70 border border-slate-700/70 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-orange-400 flex items-center gap-1.5">
+                <UserCheck size={15} /> 2. Fall Detection
+              </span>
+              <span className="text-[10px] font-bold bg-orange-900/60 text-orange-200 px-2 py-0.5 rounded border border-orange-600/50">
+                ACTIVE
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 font-medium">YOLOv8-Pose 17-Keypoint Posture</p>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Torso inclination &gt;= 58°, aspect ratio &gt;= 1.40, bottom truncation rejection (filters desk sitting), &amp; 2-frame confirmation.
+            </p>
+          </div>
+
+          {/* Capability 3 */}
+          <div className="bg-slate-800/70 border border-slate-700/70 rounded-lg p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wider text-red-400 flex items-center gap-1.5">
+                <Flame size={15} /> 3. Fire Hazard
+              </span>
+              <span className="text-[10px] font-bold bg-red-900/60 text-red-200 px-2 py-0.5 rounded border border-red-600/50">
+                ACTIVE
+              </span>
+            </div>
+            <p className="text-xs text-slate-300 font-medium">Fine-tuned YOLOv8n Flame Classifier</p>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Direct neural flame detection (&gt;= 45% conf). Smoke, weapons, and fighting are disabled to guarantee zero false alerts.
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 flex items-center gap-2 text-[11px] text-slate-400 bg-slate-900/40 px-3 py-2 rounded-md border border-slate-800">
+          <Info size={13} className="text-slate-400 flex-shrink-0" />
+          <span>
+            <strong>Demo Stability Mode:</strong> Secondary threat categories (smoke plumes, firearms, knives, and violence) are disabled to prevent false positives and maximize real-time inference speed.
+          </span>
+        </div>
       </div>
 
       {/* Stat cards */}

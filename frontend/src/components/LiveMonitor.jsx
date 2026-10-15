@@ -151,7 +151,7 @@ function LiveMonitorContent() {
             Live Surveillance &amp; AI Threat Monitoring
           </h2>
           <p className="text-slate-400 text-xs mt-1">
-            5 surveillance channels — {activeCount} cameras active. AI engine evaluating security perimeter, weapons, and fire anomalies.
+            5 surveillance channels — {activeCount} cameras active. Threat Engine active: Zone Intrusion, Fall Detection, &amp; Fire Hazard.
           </p>
         </div>
         <div className="flex items-center gap-2">

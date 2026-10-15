@@ -8,18 +8,18 @@ import * as API from '../api.js';
 import { ThreatBadge, SeverityBadge } from './Dashboard.jsx';
 import { useAuth, isOperator } from '../auth.jsx';
 
-const THREAT_TYPES = [
-  '',
-  'fire',
-  'smoke',
-  'firearm',
-  'weapon',
-  'violence',
-  'zone_intrusion',
-  'fall_detected',
-  'loitering',
-  'crowd_gathering',
-  'vehicle_intrusion',
+const THREAT_OPTIONS = [
+  { value: '', label: 'All Threats' },
+  { value: 'zone_intrusion', label: 'Restricted Zone Intrusion (Active)' },
+  { value: 'fall_detected', label: 'Person Fall Detected (Active)' },
+  { value: 'fire', label: 'Active Fire Hazard (Active)' },
+  { value: 'smoke', label: 'Smoke Plume (Disabled)' },
+  { value: 'firearm', label: 'Firearm (Disabled)' },
+  { value: 'weapon', label: 'Edged Weapon (Disabled)' },
+  { value: 'violence', label: 'Physical Fight (Disabled)' },
+  { value: 'loitering', label: 'Loitering (Disabled)' },
+  { value: 'crowd_gathering', label: 'Crowd Gathering (Disabled)' },
+  { value: 'vehicle_intrusion', label: 'Vehicle Intrusion (Disabled)' },
 ];
 const SEVERITIES   = ['', 'critical', 'high', 'medium', 'low'];
 
@@ -252,8 +252,8 @@ export default function IncidentList() {
           onChange={e => { setFilters(f => ({ ...f, threat_type: e.target.value })); setPage(0); }}
           className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
         >
-          {THREAT_TYPES.map(t => (
-            <option key={t} value={t}>{t ? t.charAt(0).toUpperCase() + t.slice(1) : 'All Threats'}</option>
+          {THREAT_OPTIONS.map(opt => (
+            <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>
         <select
