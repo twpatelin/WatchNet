@@ -58,6 +58,8 @@ _fire_smoke_model = None
 _fire_smoke_model_failed = False
 _firearm_model = None
 _firearm_model_failed = False
+_knife_model = None
+_knife_model_failed = False
 _fight_model = None
 _fight_model_failed = False
 
@@ -119,6 +121,20 @@ def get_firearm_model():
     return _firearm_model
 
 
+def get_knife_model():
+    global _knife_model, _knife_model_failed
+    if _knife_model is not None or _knife_model_failed:
+        return _knife_model
+    with _models_lock:
+        if _knife_model is not None or _knife_model_failed:
+            return _knife_model
+        s = get_settings()
+        _knife_model = _load_model_safe("_knife_model", s.knife_model, "Knife Model")
+        if _knife_model is None:
+            _knife_model_failed = True
+    return _knife_model
+
+
 def get_fight_model():
     global _fight_model, _fight_model_failed
     if _fight_model is not None or _fight_model_failed:
@@ -159,6 +175,10 @@ def detect_fire_and_smoke(frame_bgr: np.ndarray) -> list[ThreatEvent]:
                     conf = float(box.conf[0])
                     x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
                     label_name = r.names.get(cls_id, "").lower()
+                    log.info(
+                        "Fire/Smoke YOLO candidate: '%s' conf=%.1f%% bbox=(%.0f,%.0f,%.0f,%.0f)",
+                        label_name, conf * 100, x1, y1, x2, y2
+                    )
 
                     if "fire" in label_name and conf >= s.fire_conf_min:
                         events.append(
@@ -186,9 +206,11 @@ def detect_fire_and_smoke(frame_bgr: np.ndarray) -> list[ThreatEvent]:
                         )
         except Exception as exc:
             log.warning("Fire/Smoke YOLO model inference error: %s", exc)
+    else:
+        log.warning("Fire/Smoke YOLO model is NOT loaded (weights missing or failed)")
 
-    # Secondary chromatic flame segmentation if no fire was detected by YOLO
-    if not any(e.threat_type == "fire" for e in events):
+    # Secondary chromatic flame segmentation ONLY as fallback if neural model is unavailable
+    if model is None and not any(e.threat_type == "fire" for e in events):
         chromatic_flames = detect_flame_anomalies(frame_bgr)
         events.extend(chromatic_flames)
 
@@ -251,7 +273,8 @@ def detect_firearms_and_weapons(
     """
     Identifies weapons:
       1. Firearms (Handguns, Rifles) via fine-tuned Subh775/Firearm_Detection_Yolov8n.
-      2. Sharp & Impact weapons (Knife, Baseball bat, Scissors) via base YOLOv8n.
+      2. Sharp weapons (Knife) via fine-tuned Knife YOLOv8 and base YOLOv8n.
+      3. Impact weapons (Baseball bat, Scissors) via base YOLOv8n.
     """
     s = get_settings()
     if not s.weapon_detection_enabled:
@@ -259,10 +282,35 @@ def detect_firearms_and_weapons(
 
     events: list[ThreatEvent] = []
 
-    # 1. Evaluate base detections for bladed / impact weapons
+    # 1. Dedicated Knife Model (fine-tuned on knives, e.g. MehmetAliKOYLU/Knife-Detector)
+    knife_m = get_knife_model()
+    detected_knife = False
+    if knife_m is not None:
+        try:
+            results = knife_m.predict(frame_bgr, conf=s.knife_conf_min, verbose=False)
+            if results and results[0].boxes is not None:
+                for box in results[0].boxes:
+                    conf = float(box.conf[0])
+                    x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
+                    detected_knife = True
+                    events.append(
+                        ThreatEvent(
+                            threat_type="weapon",
+                            label="Edged Weapon Detected (Knife)",
+                            severity="critical" if conf >= 0.65 else "high",
+                            confidence=round(conf, 3),
+                            bbox=(x1, y1, x2, y2),
+                            details=f"Edged knife weapon detected by fine-tuned YOLOv8 ({conf:.1%} conf)",
+                            extra={"weapon_type": "knife", "model": "knife_yolov8n"},
+                        )
+                    )
+        except Exception as exc:
+            log.warning("Knife model inference error: %s", exc)
+
+    # 2. Evaluate base detections for bladed / impact weapons
     for det in base_detections:
         lbl = det.label.lower()
-        if lbl == "knife":
+        if lbl == "knife" and not detected_knife:
             events.append(
                 ThreatEvent(
                     threat_type="weapon",
@@ -271,7 +319,7 @@ def detect_firearms_and_weapons(
                     confidence=round(det.confidence, 3),
                     bbox=det.bbox,
                     details="Bladed knife weapon classified by YOLOv8",
-                    extra={"weapon_type": "knife"},
+                    extra={"weapon_type": "knife", "model": "yolov8n_coco"},
                 )
             )
         elif lbl == "baseball bat":
@@ -299,15 +347,21 @@ def detect_firearms_and_weapons(
                 )
             )
 
-    # 2. Run dedicated Firearm Model
+    # 3. Dedicated Firearm Model
     firearm_m = get_firearm_model()
     if firearm_m is not None:
         try:
             results = firearm_m.predict(frame_bgr, conf=s.firearm_conf_min, verbose=False)
             if results and results[0].boxes is not None:
+                h_img, w_img = frame_bgr.shape[:2]
                 for box in results[0].boxes:
                     conf = float(box.conf[0])
                     x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
+                    bw = x2 - x1
+                    bh = y2 - y1
+                    # A firearm box should not be a giant full-body vertical human silhouette (> 60% frame height with narrow aspect)
+                    if bh > 0.60 * h_img and (bw / max(1.0, bh)) < 0.50:
+                        continue
                     events.append(
                         ThreatEvent(
                             threat_type="firearm",
