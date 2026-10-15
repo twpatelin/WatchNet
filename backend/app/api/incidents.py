@@ -56,6 +56,7 @@ def list_incidents(
     threat_type: Optional[str] = Query(None),
     severity: Optional[str] = Query(None),
     video_id: Optional[int] = Query(None),
+    source: Optional[str] = Query(None),
     acknowledged: Optional[bool] = Query(None),
     limit: int = Query(100, le=500),
     offset: int = Query(0, ge=0),
@@ -66,30 +67,35 @@ def list_incidents(
     params: list = []
 
     if threat_type:
-        clauses.append("threat_type = ?")
+        clauses.append("i.threat_type = ?")
         params.append(threat_type)
     if severity:
-        clauses.append("severity = ?")
+        clauses.append("i.severity = ?")
         params.append(severity)
     if video_id is not None:
-        clauses.append("video_id = ?")
+        clauses.append("i.video_id = ?")
         params.append(video_id)
+    if source:
+        clauses.append("i.source = ?")
+        params.append(source)
     if acknowledged is not None:
-        clauses.append("acknowledged = ?")
+        clauses.append("i.acknowledged = ?")
         params.append(1 if acknowledged else 0)
 
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
 
     with get_conn() as conn:
         rows = conn.execute(
-            f"""SELECT * FROM incidents
+            f"""SELECT i.*, v.filename AS video_filename, v.test_mode AS video_test_mode
+                FROM incidents i
+                LEFT JOIN videos v ON v.id = i.video_id
                 {where}
-                ORDER BY created_at DESC
+                ORDER BY i.created_at DESC
                 LIMIT ? OFFSET ?""",
             params + [limit, offset],
         ).fetchall()
         total = conn.execute(
-            f"SELECT COUNT(*) FROM incidents {where}", params
+            f"SELECT COUNT(*) FROM incidents i {where}", params
         ).fetchone()[0]
 
     return {
@@ -104,7 +110,11 @@ def list_incidents(
 def get_incident(incident_id: int, user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT * FROM incidents WHERE id=?", (incident_id,)
+            """SELECT i.*, v.filename AS video_filename, v.test_mode AS video_test_mode
+               FROM incidents i
+               LEFT JOIN videos v ON v.id = i.video_id
+               WHERE i.id=?""",
+            (incident_id,)
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Incident not found")

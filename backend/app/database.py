@@ -48,6 +48,7 @@ def init_db(db_path: Path) -> None:
             duration_sec REAL   NOT NULL DEFAULT 0,
             frame_count  INTEGER NOT NULL DEFAULT 0,
             status      TEXT    NOT NULL DEFAULT 'pending',  -- pending | processing | done | error
+            test_mode   TEXT    NOT NULL DEFAULT 'all',      -- all | fall_detected | zone_intrusion | fire
             uploaded_by INTEGER REFERENCES users(id),
             uploaded_at TEXT    NOT NULL DEFAULT (datetime('now')),
             processed_at TEXT
@@ -57,6 +58,7 @@ def init_db(db_path: Path) -> None:
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
             video_id        INTEGER REFERENCES videos(id),
             camera_name     TEXT    NOT NULL DEFAULT '',
+            source          TEXT    NOT NULL DEFAULT 'upload',  -- upload | live
             threat_type     TEXT    NOT NULL,               -- fire | smoke | violence | weapon | person | vehicle
             severity        TEXT    NOT NULL DEFAULT 'medium', -- low | medium | high | critical
             confidence      REAL    NOT NULL DEFAULT 0.0,
@@ -87,6 +89,16 @@ def init_db(db_path: Path) -> None:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(cameras)").fetchall()]
         if "restricted_zone" not in cols:
             conn.execute("ALTER TABLE cameras ADD COLUMN restricted_zone TEXT NOT NULL DEFAULT ''")
+
+        # Migration check for videos table
+        v_cols = [r[1] for r in conn.execute("PRAGMA table_info(videos)").fetchall()]
+        if "test_mode" not in v_cols:
+            conn.execute("ALTER TABLE videos ADD COLUMN test_mode TEXT NOT NULL DEFAULT 'all'")
+
+        # Migration check for incidents table
+        i_cols = [r[1] for r in conn.execute("PRAGMA table_info(incidents)").fetchall()]
+        if "source" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN source TEXT NOT NULL DEFAULT 'upload'")
 
 
 @contextmanager
