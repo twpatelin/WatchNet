@@ -59,18 +59,11 @@ class Settings(BaseSettings):
         "motorcycle":   "vehicle",
     }
 
-    # Which incident categories generate verified security alerts
+    # Which incident categories generate verified security alerts (3 Core Demo Capabilities)
     alert_threat_types: list[str] = [
-        "fire",
-        "smoke",
-        "firearm",
-        "weapon",
-        "violence",
         "zone_intrusion",
         "fall_detected",
-        "loitering",
-        "crowd_gathering",
-        "vehicle_intrusion"
+        "fire",
     ]
 
     # Security rules for behavioral analytics
@@ -84,32 +77,25 @@ class Settings(BaseSettings):
         (0.80, 0.85),
         (0.20, 0.85),
     ]
-    loitering_threshold_sec: float = 8.0
-    crowd_threshold_count: int = 3
 
-    # Threat model configurations
+    # Threat model configurations — Core Supported Categories
     fire_detection_enabled: bool = True
     fire_conf_min: float = 0.45
-    smoke_conf_min: float = 0.78
-    smoke_temporal_window_sec: float = 3.5
-    smoke_min_hits: int = 2
 
-    weapon_detection_enabled: bool = True
-    firearm_conf_min: float = 0.50
-    knife_conf_min: float = 0.45
-
-    violence_detection_enabled: bool = True
-    violence_conf_min: float = 0.52
-    violence_temporal_window_sec: float = 2.5
-    violence_min_hits: int = 2
-
-    # Fall detection configurations
     fall_detection_enabled: bool = True
     fall_torso_angle_min_deg: float = 58.0   # torso orientation >= 58 degrees from vertical
     fall_aspect_ratio_min: float = 1.15      # width / height ratio for prone person
     fall_min_conf: float = 0.45
     fall_temporal_window_sec: float = 3.0
     fall_min_hits: int = 2
+
+    # Unsupported categories explicitly disabled for demo stability
+    smoke_detection_enabled: bool = False
+    weapon_detection_enabled: bool = False
+    violence_detection_enabled: bool = False
+    loitering_enabled: bool = False
+    crowd_gathering_enabled: bool = False
+    vehicle_intrusion_enabled: bool = False
 
     # Cooldown: minimum seconds between incidents of the same type per camera
     incident_cooldown_sec: float = 12.0

@@ -36,3 +36,4 @@
 - **2026-10-12 (Phase 4: Development and Implementation):** Added backend polygon geometric validation (PUT /api/ live/cameras/{cam}/zone) blocking zero-area or self-intersecting polygons.
 - **2026-10-13 (Phase 4: Development and Implementation):** Added /api/auth/me/mobile endpoint saving user alert phone numbers cleanly in SQLite and refreshing local profile payloads.
 - **2026-10-14 (Phase 4: Development and Implementation):** Integrated WebSocket real-time alert broadcaster (/api/live/ cameras/{cam}/ws) pushing live detection telemetry, video clip updates, and SMS statuses.
+- **2026-10-15 (Phase 4: Development and Implementation):** Built Fast2SMS Quick/DLT and Twilio non-blocking HTTPS alert sender (8.0 s timeout) wired asynchronously after Critical SQLite commit.
