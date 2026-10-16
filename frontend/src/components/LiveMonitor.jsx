@@ -14,7 +14,8 @@
 import { useState, useEffect, useRef, useCallback, Component } from 'react';
 import {
   Camera, Wifi, WifiOff, Play, Square, Settings, AlertTriangle,
-  CheckCircle, XCircle, RefreshCw, Eye, Loader, Volume2, VolumeX, ShieldAlert
+  CheckCircle, XCircle, RefreshCw, Eye, Loader, Volume2, VolumeX, ShieldAlert,
+  Edit3, Check, X, Trash2, Crosshair, MapPin
 } from 'lucide-react';
 import { useAuth, isOperator } from '../auth.jsx';
 import * as API from '../api.js';
@@ -236,6 +237,15 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
   const [actionBusy, setActionBusy] = useState(false);
   const [useStream, setUseStream] = useState(true);
 
+  // Restricted Zone Interactive State
+  const savedZone = dbCamera.restricted_zone || null;
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [drawingPoints, setDrawingPoints] = useState([]);
+  const [zoneSaving, setZoneSaving] = useState(false);
+  const [zoneFeedback, setZoneFeedback] = useState(null);
+  const videoBoxRef = useRef(null);
+  const [dims, setDims] = useState({ x0: 0, y0: 0, width: 0, height: 0 });
+
   const wsRef = useRef(null);
   const imgRef = useRef(null);
   const pollTimer = useRef(null);
@@ -243,6 +253,159 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
   const running = status !== 'idle';
   const isLive = status === 'live';
+
+  // ── Dimension Normalization for Interactive Polygon Overlay ───────────────
+  const updateDims = useCallback(() => {
+    const el = videoBoxRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+
+    const media = el.querySelector('img') || el.querySelector('video');
+    const naturalW = media ? (media.videoWidth || media.naturalWidth || 0) : 0;
+    const naturalH = media ? (media.videoHeight || media.naturalHeight || 0) : 0;
+
+    if (naturalW > 0 && naturalH > 0) {
+      const mediaRatio = naturalW / naturalH;
+      const boxRatio = rect.width / rect.height;
+      if (mediaRatio > boxRatio) {
+        const width = rect.width;
+        const height = rect.width / mediaRatio;
+        const y0 = (rect.height - height) / 2;
+        setDims({ x0: 0, y0, width, height });
+      } else {
+        const height = rect.height;
+        const width = rect.height * mediaRatio;
+        const x0 = (rect.width - width) / 2;
+        setDims({ x0, y0: 0, width, height });
+      }
+    } else {
+      setDims({ x0: 0, y0: 0, width: rect.width, height: rect.height });
+    }
+  }, []);
+
+  useEffect(() => {
+    updateDims();
+    const el = videoBoxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => updateDims());
+    ro.observe(el);
+    window.addEventListener('resize', updateDims);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', updateDims);
+    };
+  }, [updateDims]);
+
+  // ── Interactive Polygon Drawing Handlers ─────────────────────────────────
+  const handleStartDrawing = () => {
+    setIsDrawing(true);
+    setDrawingPoints([]);
+    setZoneFeedback({
+      type: 'info',
+      message: 'Click on the video to add polygon points. At least 3 points required.'
+    });
+  };
+
+  const handleSaveZone = async () => {
+    if (drawingPoints.length < 3) {
+      setZoneFeedback({
+        type: 'error',
+        message: 'Cannot save: A polygon must have at least 3 points. Click on the video to add vertices.'
+      });
+      return;
+    }
+
+    setZoneSaving(true);
+    setZoneFeedback(null);
+    try {
+      await API.updateCameraZone(camMeta.name, drawingPoints);
+      setIsDrawing(false);
+      setZoneFeedback({
+        type: 'success',
+        message: `Restricted zone saved (${drawingPoints.length} vertices) for ${camMeta.name}.`
+      });
+      onRefresh?.();
+    } catch (err) {
+      setZoneFeedback({
+        type: 'error',
+        message: err?.response?.data?.detail || 'Failed to save zone.'
+      });
+    } finally {
+      setZoneSaving(false);
+    }
+  };
+
+  const handleCancelDrawing = () => {
+    setIsDrawing(false);
+    setDrawingPoints([]);
+    setZoneFeedback(null);
+  };
+
+  const handleClearZone = async () => {
+    if (isDrawing) {
+      setDrawingPoints([]);
+      setZoneFeedback({
+        type: 'info',
+        message: 'Points cleared. Click on the video to start drawing again.'
+      });
+      return;
+    }
+
+    if (!savedZone || savedZone.length === 0) return;
+    if (!window.confirm(`Clear the saved restricted zone for ${camMeta.name}?`)) return;
+
+    setZoneSaving(true);
+    try {
+      await API.updateCameraZone(camMeta.name, []);
+      setIsDrawing(false);
+      setDrawingPoints([]);
+      setZoneFeedback({
+        type: 'success',
+        message: `Restricted zone cleared for ${camMeta.name}.`
+      });
+      onRefresh?.();
+    } catch (err) {
+      setZoneFeedback({
+        type: 'error',
+        message: err?.response?.data?.detail || 'Failed to clear zone.'
+      });
+    } finally {
+      setZoneSaving(false);
+    }
+  };
+
+  const handleOverlayClick = (e) => {
+    if (!isDrawing) return;
+    const el = videoBoxRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+
+    const clickX = e.clientX - rect.left - dims.x0;
+    const clickY = e.clientY - rect.top - dims.y0;
+
+    if (dims.width <= 0 || dims.height <= 0) return;
+
+    const normX = Math.max(0.0, Math.min(1.0, clickX / dims.width));
+    const normY = Math.max(0.0, Math.min(1.0, clickY / dims.height));
+
+    const newPt = [Math.round(normX * 10000) / 10000, Math.round(normY * 10000) / 10000];
+    setDrawingPoints((prev) => {
+      const nextPts = [...prev, newPt];
+      if (nextPts.length >= 3) {
+        setZoneFeedback({
+          type: 'info',
+          message: `${nextPts.length} points defined. Click "Save Zone" to store or keep clicking to add vertices.`
+        });
+      } else {
+        setZoneFeedback({
+          type: 'info',
+          message: `${nextPts.length} point${nextPts.length > 1 ? 's' : ''} added. Need at least 3 points to save.`
+        });
+      }
+      return nextPts;
+    });
+  };
 
   // ── WebSocket Event Listener ──────────────────────────────────────────
   const connectWs = useCallback(() => {
@@ -486,7 +649,10 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
       )}
 
       {/* Video Stream Screen */}
-      <div className="relative bg-black aspect-video flex items-center justify-center overflow-hidden">
+      <div
+        ref={videoBoxRef}
+        className="relative bg-black aspect-video flex items-center justify-center overflow-hidden select-none"
+      >
         {isWebcam ? (
           <WebcamFeed
             camName={camMeta.name}
@@ -500,7 +666,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             <img
               src={API.streamUrl(camMeta.name)}
               alt={`${camMeta.name} Stream`}
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain pointer-events-none"
               onError={() => {
                 // If streaming response drops, toggle to snapshot polling fallback
                 setUseStream(false);
@@ -512,7 +678,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               ref={imgRef}
               src={API.snapshotUrl(camMeta.name)}
               alt={`${camMeta.name} Snapshot`}
-              className="w-full h-full object-contain"
+              className="w-full h-full object-contain pointer-events-none"
               onError={() => { /* Handled by interval */ }}
             />
           )
@@ -520,6 +686,95 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
           <div className="flex flex-col items-center gap-2 text-slate-600">
             <Camera size={36} className="opacity-40" />
             <span className="text-xs font-mono uppercase tracking-widest text-slate-500">Camera Standby</span>
+          </div>
+        )}
+
+        {/* Interactive Restricted Zone SVG Overlay */}
+        {(() => {
+          const activePoints = isDrawing ? drawingPoints : (savedZone || []);
+          if (!isDrawing && (!activePoints || activePoints.length < 3)) return null;
+
+          return (
+            <svg
+              className="absolute z-20"
+              style={{
+                left: `${dims.x0}px`,
+                top: `${dims.y0}px`,
+                width: `${dims.width}px`,
+                height: `${dims.height}px`,
+                pointerEvents: isDrawing ? 'auto' : 'none',
+                cursor: isDrawing ? 'crosshair' : 'default',
+              }}
+              viewBox="0 0 1000 1000"
+              preserveAspectRatio="none"
+              onClick={handleOverlayClick}
+            >
+              {/* Completed polygon boundary & fill */}
+              {activePoints.length >= 3 && (
+                <polygon
+                  points={activePoints.map(p => `${p[0] * 1000},${p[1] * 1000}`).join(' ')}
+                  fill={isDrawing ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.22)'}
+                  stroke={isDrawing ? '#ef4444' : '#f59e0b'}
+                  strokeWidth="3.5"
+                  strokeDasharray={isDrawing ? '8 4' : 'none'}
+                />
+              )}
+
+              {/* Incomplete 2-point connecting line */}
+              {isDrawing && activePoints.length === 2 && (
+                <line
+                  x1={activePoints[0][0] * 1000}
+                  y1={activePoints[0][1] * 1000}
+                  x2={activePoints[1][0] * 1000}
+                  y2={activePoints[1][1] * 1000}
+                  stroke="#ef4444"
+                  strokeWidth="3.5"
+                  strokeDasharray="8 4"
+                />
+              )}
+
+              {/* Vertex Markers */}
+              {activePoints.map((p, idx) => (
+                <g key={idx}>
+                  <circle
+                    cx={p[0] * 1000}
+                    cy={p[1] * 1000}
+                    r="15"
+                    fill={isDrawing ? '#dc2626' : '#d97706'}
+                    stroke="#ffffff"
+                    strokeWidth="2.5"
+                  />
+                  <text
+                    x={p[0] * 1000}
+                    y={p[1] * 1000 + 4}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="11"
+                    fontWeight="bold"
+                    className="select-none pointer-events-none"
+                  >
+                    {idx + 1}
+                  </text>
+                </g>
+              ))}
+            </svg>
+          );
+        })()}
+
+        {/* Drawing Prompt Tag on Top of Video */}
+        {isDrawing && (
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+            <span className={`text-[11px] px-3 py-1 rounded-full font-bold shadow-lg border backdrop-blur-sm ${
+              drawingPoints.length < 3
+                ? 'bg-amber-950/90 text-amber-200 border-amber-600/80 animate-pulse'
+                : 'bg-emerald-950/90 text-emerald-200 border-emerald-600/80'
+            }`}>
+              {drawingPoints.length === 0
+                ? 'Click on video to place polygon points'
+                : drawingPoints.length < 3
+                ? `${drawingPoints.length} point(s) placed — Add ${3 - drawingPoints.length} more`
+                : `${drawingPoints.length} vertices — Ready to Save`}
+            </span>
           </div>
         )}
 
@@ -576,6 +831,100 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             {isWebcam ? 'AI Push: Active' : useStream ? 'MJPEG Stream' : 'Snapshot Poll'}
           </span>
         )}
+      </div>
+
+      {/* Zone Action Feedback Banner */}
+      {zoneFeedback && (
+        <div className={`px-3.5 py-2 text-xs flex items-center justify-between border-t transition-all ${
+          zoneFeedback.type === 'error'
+            ? 'bg-red-950/70 text-red-300 border-red-800/50'
+            : zoneFeedback.type === 'success'
+            ? 'bg-green-950/70 text-green-300 border-green-800/50'
+            : 'bg-amber-950/70 text-amber-300 border-amber-800/50'
+        }`}>
+          <div className="flex items-center gap-2">
+            {zoneFeedback.type === 'error' ? <AlertTriangle size={14} className="text-red-400 shrink-0" />
+             : zoneFeedback.type === 'success' ? <CheckCircle size={14} className="text-green-400 shrink-0" />
+             : <Crosshair size={14} className="text-amber-400 shrink-0" />}
+            <span>{zoneFeedback.message}</span>
+          </div>
+          <button
+            onClick={() => setZoneFeedback(null)}
+            className="text-slate-400 hover:text-white text-xs ml-2 p-0.5 rounded"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Interactive Restricted Zone Control Toolbar */}
+      <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap text-xs">
+        <div className="flex items-center gap-1.5">
+          <Crosshair size={13} className={isDrawing ? 'text-red-400 animate-pulse' : savedZone?.length >= 3 ? 'text-amber-400' : 'text-slate-500'} />
+          <span className="text-slate-300 font-medium">
+            {isDrawing
+              ? `Drawing Zone (${drawingPoints.length} pts)`
+              : savedZone?.length >= 3
+              ? `Zone Active (${savedZone.length} vertices)`
+              : 'No Zone Configured'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {!isDrawing ? (
+            <>
+              <button
+                onClick={handleStartDrawing}
+                className="btn-secondary text-[11px] px-2.5 py-1 flex items-center gap-1 border border-slate-700 text-slate-200 hover:text-white"
+                title="Draw a custom restricted polygon area on this camera"
+              >
+                <Edit3 size={11} className="text-amber-400" />
+                Draw Zone
+              </button>
+              {savedZone?.length >= 3 && (
+                <button
+                  onClick={handleClearZone}
+                  disabled={zoneSaving}
+                  className="btn-secondary text-[11px] px-2 py-1 flex items-center gap-1 text-red-400 hover:text-red-300 border border-red-950/60"
+                  title="Clear the saved restricted zone"
+                >
+                  <Trash2 size={11} />
+                  Clear Zone
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <button
+                onClick={handleSaveZone}
+                disabled={zoneSaving}
+                className="bg-green-700 hover:bg-green-600 text-white text-[11px] px-2.5 py-1 rounded font-medium flex items-center gap-1 transition shadow-sm"
+                title="Save this restricted polygon"
+              >
+                {zoneSaving ? <Loader size={11} className="animate-spin" /> : <Check size={11} />}
+                Save Zone
+              </button>
+              <button
+                onClick={handleCancelDrawing}
+                disabled={zoneSaving}
+                className="bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] px-2 py-1 rounded flex items-center gap-1 transition"
+                title="Cancel drawing without saving"
+              >
+                <X size={11} />
+                Cancel Drawing
+              </button>
+              <button
+                onClick={handleClearZone}
+                disabled={zoneSaving || drawingPoints.length === 0}
+                className="bg-red-950/70 hover:bg-red-900/80 text-red-300 text-[11px] px-2 py-1 rounded border border-red-800/40 flex items-center gap-1 transition disabled:opacity-40"
+                title="Clear in-progress points"
+              >
+                <Trash2 size={11} />
+                Clear Zone
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       {/* Real-time Threat Event Log */}

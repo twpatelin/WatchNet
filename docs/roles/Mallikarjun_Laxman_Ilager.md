@@ -37,3 +37,4 @@
 - **2026-10-13 (Phase 4: Development and Implementation):** suppression logic inside notification handlers. Implemented System Settings & Critical SMS Alerts page + quick Add SMS Phone modal dialog showing Green/Yellow/ Red alert thresholds.
 - **2026-10-14 (Phase 4: Development and Implementation):** Wired WebSocket client listeners inside LiveMonitor cards displaying live RECENT AI DETECTIONS entries and red critical alert banners.
 - **2026-10-15 (Phase 4: Development and Implementation):** Added two-tone Web Audio siren chime hook on Critical threat alerts and tested mute state persistence.
+- **2026-10-16 (Phase 4: Development and Implementation):** Added inline clockwise rotate button (0--> 90--> 180--> 270-) cleanly onto every Live Monitoring camera card header.
