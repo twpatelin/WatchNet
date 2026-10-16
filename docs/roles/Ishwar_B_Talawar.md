@@ -37,3 +37,4 @@
 - **2026-10-13 (Phase 4: Development and Implementation):** Added /api/auth/me/mobile endpoint saving user alert phone numbers cleanly in SQLite and refreshing local profile payloads.
 - **2026-10-14 (Phase 4: Development and Implementation):** Integrated WebSocket real-time alert broadcaster (/api/live/ cameras/{cam}/ws) pushing live detection telemetry, video clip updates, and SMS statuses.
 - **2026-10-15 (Phase 4: Development and Implementation):** Built Fast2SMS Quick/DLT and Twilio non-blocking HTTPS alert sender (8.0 s timeout) wired asynchronously after Critical SQLite commit.
+- **2026-10-16 (Phase 4: Development and Implementation):** Added /api/live/cameras/ {cam}/rotate endpoint persisting saved camera orientation to SQLite without dropping active monitor configuration.

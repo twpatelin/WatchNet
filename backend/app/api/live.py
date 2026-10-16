@@ -33,7 +33,7 @@ from ..database import get_conn
 from ..core.live import (
     get_all_cameras, start_camera, stop_camera,
     push_webcam_frame, get_snapshot, test_stream_url,
-    subscribe, unsubscribe,
+    subscribe, unsubscribe, set_camera_zone,
 )
 
 log = logging.getLogger("watchnet.api.live")
@@ -75,6 +75,10 @@ class CameraConfig(BaseModel):
 
 class StartRequest(BaseModel):
     source_url: Optional[str] = None   # override DB value if provided
+
+
+class ZoneUpdate(BaseModel):
+    polygon: list[list[float]] = []    # list of [x, y] coordinates in 0.0-1.0 range
 
 
 # ─── Helpers ────────────────────────────────────────────────────────────────
@@ -119,6 +123,14 @@ def list_cameras(user: dict = Depends(get_current_user)):
     for row in rows:
         cam_id = _cam_id_from_name(row["name"])
         live = live_status.get(cam_id, {})
+        zone_raw = row["restricted_zone"] if "restricted_zone" in row.keys() else ""
+        zone = None
+        if zone_raw and zone_raw.strip():
+            try:
+                zone = json.loads(zone_raw)
+            except Exception:
+                zone = None
+
         result.append({
             "id": row["id"],
             "cam_id": cam_id,
@@ -126,6 +138,7 @@ def list_cameras(user: dict = Depends(get_current_user)):
             "location": row["location"],
             "source_type": row["source_type"],
             "source_url": row["source_url"],
+            "restricted_zone": zone,
             "active": bool(row["active"]),
             # Live overlay
             "running": live.get("running", False),
@@ -206,16 +219,74 @@ def start_monitoring(
             detail="Configure the stream URL before starting this camera.",
         )
 
+    zone_raw = row["restricted_zone"] if "restricted_zone" in row.keys() else ""
+    poly = None
+    if zone_raw and zone_raw.strip():
+        try:
+            poly = json.loads(zone_raw)
+        except Exception:
+            poly = None
+
     result = start_camera(
         cam_id=cam_id,
         name=cam_name,
         source_type=source_type,
         source_url=source_url,
         db_camera_id=row["id"],
+        restricted_polygon=poly,
     )
     if not result["ok"]:
         raise HTTPException(status_code=409, detail=result["error"])
     return {"message": f"Monitoring started for {cam_name}", "cam_id": cam_id}
+
+
+@router.put("/cameras/{cam_name}/zone")
+def update_camera_zone(
+    cam_name: str,
+    body: ZoneUpdate,
+    user: dict = Depends(require_operator),
+):
+    """
+    Save or clear the interactive restricted zone polygon for a camera.
+    Coordinates must be normalized floats in 0.0-1.0 range relative to the video image.
+    Requires at least 3 vertices to save; an empty list clears the zone.
+    """
+    with get_conn() as conn:
+        row = conn.execute(
+            "SELECT id FROM cameras WHERE name=?", (cam_name,)
+        ).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
+
+        poly = body.polygon or []
+        if poly:
+            if len(poly) < 3:
+                raise HTTPException(status_code=400, detail="Restricted zone polygon requires at least 3 vertices.")
+            clean_poly = []
+            for pt in poly:
+                if len(pt) != 2:
+                    raise HTTPException(status_code=400, detail="Each vertex must contain [x, y] coordinates.")
+                x = max(0.0, min(1.0, float(pt[0])))
+                y = max(0.0, min(1.0, float(pt[1])))
+                clean_poly.append([round(x, 4), round(y, 4)])
+            poly_str = json.dumps(clean_poly)
+        else:
+            clean_poly = []
+            poly_str = ""
+
+        conn.execute(
+            "UPDATE cameras SET restricted_zone=? WHERE id=?",
+            (poly_str, row["id"]),
+        )
+
+    cam_id = _cam_id_from_name(cam_name)
+    set_camera_zone(cam_id, clean_poly)
+
+    return {
+        "message": "Restricted zone saved successfully" if clean_poly else "Restricted zone cleared",
+        "cam_name": cam_name,
+        "restricted_zone": clean_poly if clean_poly else None,
+    }
 
 
 @router.post("/cameras/{cam_name}/stop")

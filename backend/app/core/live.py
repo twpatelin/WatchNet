@@ -85,6 +85,8 @@ class CameraStatus:
     last_incident_ts: dict = field(default_factory=dict)
     # Multi-frame tracker state for loitering & behavioral analysis
     tracker_state: dict = field(default_factory=dict)
+    # Custom interactive restricted zone polygon (normalized coords [[x, y], ...])
+    restricted_polygon: Optional[list[tuple[float, float]]] = None
     # Latest cached threat events & detections
     cached_threats: list[ThreatEvent] = field(default_factory=list)
     cached_detections: list[Detection] = field(default_factory=list)
@@ -472,11 +474,20 @@ def start_camera(
     source_type: str,
     source_url: str,
     db_camera_id: int,
+    restricted_polygon: Optional[list] = None,
 ) -> dict:
     with _cameras_lock:
         existing = _cameras.get(cam_id)
         if existing and existing.running:
             return {"ok": False, "error": "Camera already running"}
+
+        norm_poly = None
+        if restricted_polygon and len(restricted_polygon) >= 3:
+            norm_poly = [(float(p[0]), float(p[1])) for p in restricted_polygon]
+
+        init_tracker = {}
+        if norm_poly:
+            init_tracker["custom_polygon"] = norm_poly
 
         st = CameraStatus(
             cam_id=cam_id,
@@ -485,6 +496,8 @@ def start_camera(
             source_url=source_url,
             running=True,
             connected=True if source_type == "webcam_push" else False,
+            restricted_polygon=norm_poly,
+            tracker_state=init_tracker,
         )
         _cameras[cam_id] = st
 
@@ -493,6 +506,23 @@ def start_camera(
         worker.start()
 
     return {"ok": True, "cam_id": cam_id}
+
+
+def set_camera_zone(cam_id: str, polygon: Optional[list] = None) -> None:
+    """Update custom interactive restricted zone for a camera live."""
+    with _cameras_lock:
+        st = _cameras.get(cam_id)
+        if st is not None:
+            if polygon and len(polygon) >= 3:
+                norm_poly = [(float(p[0]), float(p[1])) for p in polygon]
+                st.restricted_polygon = norm_poly
+                st.tracker_state["custom_polygon"] = norm_poly
+            else:
+                st.restricted_polygon = None
+                st.tracker_state["custom_polygon"] = []
+            # Reset zone alert state on tracks so new area takes effect immediately
+            for trk in st.tracker_state.get("tracks", []):
+                trk["alerted_zone"] = False
 
 
 def stop_camera(cam_id: str) -> dict:
