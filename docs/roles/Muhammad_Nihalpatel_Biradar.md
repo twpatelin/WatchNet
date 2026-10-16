@@ -37,3 +37,4 @@
 - **2026-10-13 (Phase 4: Development and Implementation):** Implemented luminous fire core verification filtering >= 14x14 px flame boxes using HSV Value (V >= 232), warm amber glow, and 3-hit 2.0 s spatial clustering.
 - **2026-10-14 (Phase 4: Development and Implementation):** Tested experimental multi-threat models (firearm_yolov8n.pt, knife_yolov8n.pt, fight_yolov8n.pt) alongside core categories during exploratory trials.
 - **2026-10-15 (Phase 4: Development and Implementation):** Reviewed first full prototype stack end-to-end ahead of repository milestone tagging and documented integration bugs across live capture and alerts.
+- **2026-10-16 (Phase 4: Development and Implementation):** Worked on ingress orientation transformation (0/90/180/270 deg) right after reading frames so sideways phones produce clean full-resolution raw copies and 640-px frames.

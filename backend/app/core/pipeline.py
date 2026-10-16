@@ -92,7 +92,8 @@ def process_video(video_id: int, video_path: Path) -> dict:
 
                 # 2. Run Threat Engine
                 threat_events, normal_objects = analyze_frame_threats(
-                    frame_bgr, raw_detections, ts_sec, tracker_state
+                    frame_bgr, raw_detections, ts_sec, tracker_state,
+                    source_tag=f"Video #{video_id}", frame_idx=frame_num
                 )
 
                 # 3. For any verified threats, apply cooldown and save incident
@@ -109,6 +110,10 @@ def process_video(video_id: int, video_path: Path) -> dict:
                         # Cooldown check: minimum seconds between alerts for the same threat type
                         last_ts = last_incident_ts.get(ev.threat_type, -999.0)
                         if ts_sec - last_ts < s.incident_cooldown_sec:
+                            log.info(
+                                "[DIAGNOSTIC] [Video #%d #%d] Model: %s | Class: %s | Conf: %.1f%% | BBox: %s | Decision: REJECTED (Reason: incident cooldown active, %.1fs < %.1fs) | Saved to DB: NO",
+                                video_id, frame_num, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, ts_sec - last_ts, s.incident_cooldown_sec
+                            )
                             continue
                         last_incident_ts[ev.threat_type] = ts_sec
 
@@ -128,7 +133,7 @@ def process_video(video_id: int, video_path: Path) -> dict:
                         x1, y1, x2, y2 = ev.bbox
 
                         with get_conn() as conn:
-                            conn.execute(
+                            cursor = conn.execute(
                                 """INSERT INTO incidents
                                    (video_id, camera_name, threat_type, severity, confidence,
                                     frame_number, timestamp_sec, evidence_path, thumbnail_path,
@@ -142,10 +147,11 @@ def process_video(video_id: int, video_path: Path) -> dict:
                                     ev.details,
                                 ),
                             )
+                            incident_id = cursor.lastrowid
                         incidents_created += 1
                         log.info(
-                            "Video %d Incident: %s (%s) @ %.1fs",
-                            video_id, ev.label, ev.severity, ts_sec
+                            "[DIAGNOSTIC] [Video #%d #%d] Model: %s | Class: %s | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED | Saved to DB: YES (Incident #%d, Evidence: %s)",
+                            video_id, frame_num, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, incident_id, ev_rel
                         )
             except Exception as e:
                 log.warning("Frame %d processing error: %s", frame_num, e)

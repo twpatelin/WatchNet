@@ -151,11 +151,21 @@ def get_fight_model():
 
 # ─── 1. Fire and Smoke Detection (Pretrained Model + Chromatic Fallback) ─────
 
-def detect_fire_and_smoke(frame_bgr: np.ndarray) -> list[ThreatEvent]:
+def detect_fire_and_smoke(
+    frame_bgr: np.ndarray,
+    ts_sec: float = 0.0,
+    tracker_state: Optional[dict] = None,
+    source_tag: str = "Live",
+    frame_idx: int = 0,
+) -> list[ThreatEvent]:
     """
     Detects fire and smoke using fine-tuned YOLOv8n (rabahdev/fire-smoke-yolov8n).
     Classes: 0 -> smoke, 1 -> fire.
-    Complemented with chromatic red-spectrum flame segmentation as fallback.
+    Features:
+      - Validates actual class names from model: {0: 'smoke', 1: 'fire'}
+      - Suppresses floor pattern / shadow gradient false positives via Laplacian texture analysis
+      - Requires temporal confirmation across multiple frames for smoke plumes
+      - Chromatic red-spectrum flame segmentation as fallback if model is unavailable
     """
     s = get_settings()
     if not s.fire_detection_enabled:
@@ -163,6 +173,8 @@ def detect_fire_and_smoke(frame_bgr: np.ndarray) -> list[ThreatEvent]:
 
     events: list[ThreatEvent] = []
     model = get_fire_smoke_model()
+    h_img, w_img = frame_bgr.shape[:2]
+    total_pixels = h_img * w_img
 
     if model is not None:
         try:
@@ -175,29 +187,81 @@ def detect_fire_and_smoke(frame_bgr: np.ndarray) -> list[ThreatEvent]:
                     conf = float(box.conf[0])
                     x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
                     label_name = r.names.get(cls_id, "").lower()
-                    log.info(
-                        "Fire/Smoke YOLO candidate: '%s' conf=%.1f%% bbox=(%.0f,%.0f,%.0f,%.0f)",
-                        label_name, conf * 100, x1, y1, x2, y2
-                    )
+                    bw = max(x2 - x1, 1.0)
+                    bh = max(y2 - y1, 1.0)
+                    area_ratio = (bw * bh) / max(total_pixels, 1)
 
-                    if "fire" in label_name and conf >= s.fire_conf_min:
-                        events.append(
-                            ThreatEvent(
-                                threat_type="fire",
-                                label="Active Fire Hazard Detected",
-                                severity="critical" if conf >= 0.70 else "high",
-                                confidence=round(conf, 3),
-                                bbox=(x1, y1, x2, y2),
-                                details=f"YOLOv8 Fire classifier: {conf:.1%} confidence",
-                                extra={"model": "fire_smoke_yolov8n", "class": "fire"},
+                    if "fire" in label_name:
+                        if conf >= s.fire_conf_min:
+                            log.info(
+                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED | DB Candidate: YES",
+                                source_tag, frame_idx, conf * 100, x1, y1, x2, y2
                             )
+                            events.append(
+                                ThreatEvent(
+                                    threat_type="fire",
+                                    label="Active Fire Hazard Detected",
+                                    severity="critical" if conf >= 0.70 else "high",
+                                    confidence=round(conf, 3),
+                                    bbox=(x1, y1, x2, y2),
+                                    details=f"YOLOv8 Fire classifier: {conf:.1%} confidence",
+                                    extra={"model": "fire_smoke_yolov8n", "class": "fire"},
+                                )
+                            )
+                        else:
+                            log.info(
+                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: conf below fire_conf_min %.1f%%) | DB Candidate: NO",
+                                source_tag, frame_idx, conf * 100, x1, y1, x2, y2, s.fire_conf_min * 100
+                            )
+
+                    elif "smoke" in label_name:
+                        # Check A: Base confidence threshold
+                        if conf < s.smoke_conf_min:
+                            log.info(
+                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: conf below smoke_conf_min %.1f%%) | DB Candidate: NO",
+                                source_tag, frame_idx, conf * 100, x1, y1, x2, y2, s.smoke_conf_min * 100
+                            )
+                            continue
+
+                        # Check B: Suppress floor patterns / smooth shadow gradients on dark objects
+                        # If the candidate smoke box occupies > 18% of the camera FOV, verify texture
+                        if area_ratio > 0.18:
+                            cx1, cy1 = max(int(x1), 0), max(int(y1), 0)
+                            cx2, cy2 = min(int(x2), w_img), min(int(y2), h_img)
+                            crop = frame_bgr[cy1:cy2, cx1:cx2]
+                            if crop.size > 0:
+                                gray_crop = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
+                                lap_var = float(cv2.Laplacian(gray_crop, cv2.CV_64F).var())
+                                if conf < 0.85 and lap_var < 28.0:
+                                    log.info(
+                                        "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: floor/shadow gradient without smoke plume dispersion, Laplacian var=%.1f < 28.0) | DB Candidate: NO",
+                                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, lap_var
+                                    )
+                                    continue
+
+                        # Check C: Temporal confirmation for smoke
+                        if tracker_state is not None:
+                            smoke_hist = tracker_state.setdefault("smoke_hits", [])
+                            smoke_hist.append((ts_sec, conf, (x1, y1, x2, y2)))
+                            window = s.smoke_temporal_window_sec
+                            recent_hits = [h for h in smoke_hist if ts_sec - h[0] <= window]
+                            tracker_state["smoke_hits"] = recent_hits
+                            if len(recent_hits) < s.smoke_min_hits:
+                                log.info(
+                                    "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: pending temporal confirmation, %d/%d hits in %.1fs) | DB Candidate: NO",
+                                    source_tag, frame_idx, conf * 100, x1, y1, x2, y2, len(recent_hits), s.smoke_min_hits, window
+                                )
+                                continue
+
+                        log.info(
+                            "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED (Temporal confirmed) | DB Candidate: YES",
+                            source_tag, frame_idx, conf * 100, x1, y1, x2, y2
                         )
-                    elif "smoke" in label_name and conf >= s.smoke_conf_min:
                         events.append(
                             ThreatEvent(
                                 threat_type="smoke",
                                 label="Smoke Inhalation Hazard Detected",
-                                severity="high" if conf >= 0.65 else "medium",
+                                severity="high" if conf >= 0.82 else "medium",
                                 confidence=round(conf, 3),
                                 bbox=(x1, y1, x2, y2),
                                 details=f"YOLOv8 Smoke plume classifier: {conf:.1%} confidence",
@@ -268,7 +332,9 @@ def detect_flame_anomalies(frame_bgr: np.ndarray) -> list[ThreatEvent]:
 
 def detect_firearms_and_weapons(
     frame_bgr: np.ndarray,
-    base_detections: list[Detection]
+    base_detections: list[Detection],
+    source_tag: str = "Live",
+    frame_idx: int = 0,
 ) -> list[ThreatEvent]:
     """
     Identifies weapons:
@@ -293,6 +359,10 @@ def detect_firearms_and_weapons(
                     conf = float(box.conf[0])
                     x1, y1, x2, y2 = [float(v) for v in box.xyxy[0]]
                     detected_knife = True
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: knife_yolov8n | Class: knife | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED | DB Candidate: YES",
+                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                    )
                     events.append(
                         ThreatEvent(
                             threat_type="weapon",
@@ -311,6 +381,10 @@ def detect_firearms_and_weapons(
     for det in base_detections:
         lbl = det.label.lower()
         if lbl == "knife" and not detected_knife:
+            log.info(
+                "[DIAGNOSTIC] [%s #%d] Model: yolov8n_coco | Class: knife | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED | DB Candidate: YES",
+                source_tag, frame_idx, det.confidence * 100, det.bbox
+            )
             events.append(
                 ThreatEvent(
                     threat_type="weapon",
@@ -323,6 +397,10 @@ def detect_firearms_and_weapons(
                 )
             )
         elif lbl == "baseball bat":
+            log.info(
+                "[DIAGNOSTIC] [%s #%d] Model: yolov8n_coco | Class: baseball bat | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED | DB Candidate: YES",
+                source_tag, frame_idx, det.confidence * 100, det.bbox
+            )
             events.append(
                 ThreatEvent(
                     threat_type="weapon",
@@ -331,10 +409,14 @@ def detect_firearms_and_weapons(
                     confidence=round(det.confidence, 3),
                     bbox=det.bbox,
                     details="Blunt impact weapon detected in surveillance field",
-                    extra={"weapon_type": "bat"},
+                    extra={"weapon_type": "bat", "model": "yolov8n_coco"},
                 )
             )
         elif lbl == "scissors":
+            log.info(
+                "[DIAGNOSTIC] [%s #%d] Model: yolov8n_coco | Class: scissors | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED | DB Candidate: YES",
+                source_tag, frame_idx, det.confidence * 100, det.bbox
+            )
             events.append(
                 ThreatEvent(
                     threat_type="weapon",
@@ -343,7 +425,7 @@ def detect_firearms_and_weapons(
                     confidence=round(det.confidence, 3),
                     bbox=det.bbox,
                     details="Sharp pointed tool classified by YOLOv8",
-                    extra={"weapon_type": "scissors"},
+                    extra={"weapon_type": "scissors", "model": "yolov8n_coco"},
                 )
             )
 
@@ -361,7 +443,16 @@ def detect_firearms_and_weapons(
                     bh = y2 - y1
                     # A firearm box should not be a giant full-body vertical human silhouette (> 60% frame height with narrow aspect)
                     if bh > 0.60 * h_img and (bw / max(1.0, bh)) < 0.50:
+                        log.info(
+                            "[DIAGNOSTIC] [%s #%d] Model: firearm_yolov8n | Class: firearm | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: human silhouette dimension check) | DB Candidate: NO",
+                            source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                        )
                         continue
+
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: firearm_yolov8n | Class: firearm | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED | DB Candidate: YES",
+                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                    )
                     events.append(
                         ThreatEvent(
                             threat_type="firearm",
@@ -370,7 +461,7 @@ def detect_firearms_and_weapons(
                             confidence=round(conf, 3),
                             bbox=(x1, y1, x2, y2),
                             details=f"Firearm classified by fine-tuned YOLOv8 ({conf:.1%} conf)",
-                            extra={"weapon_type": "firearm"},
+                            extra={"weapon_type": "firearm", "model": "firearm_yolov8n"},
                         )
                     )
         except Exception as exc:
@@ -385,6 +476,8 @@ def detect_violence_and_fighting(
     frame_bgr: np.ndarray,
     ts_sec: float,
     tracker_state: Optional[dict] = None,
+    source_tag: str = "Live",
+    frame_idx: int = 0,
 ) -> list[ThreatEvent]:
     """
     Detects physical fights and violence using Musawer14/fight_detection_yolov8.
@@ -434,6 +527,10 @@ def detect_violence_and_fighting(
 
                 # Verify temporal threshold
                 if len(recent_hits) >= s.violence_min_hits:
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: fight_yolov8n | Class: violence | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Temporal confirmed %d/%d hits in %.1fs) | DB Candidate: YES",
+                        source_tag, frame_idx, best_conf * 100, best_bbox, len(recent_hits), s.violence_min_hits, window
+                    )
                     events.append(
                         ThreatEvent(
                             threat_type="violence",
@@ -442,11 +539,15 @@ def detect_violence_and_fighting(
                             confidence=round(best_conf, 3),
                             bbox=best_bbox,
                             details=f"Violence classifier verified ({len(recent_hits)} frame hits in {window:.1f}s)",
-                            extra={"hits": len(recent_hits)},
+                            extra={"hits": len(recent_hits), "model": "fight_yolov8n"},
                         )
                     )
+                else:
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: fight_yolov8n | Class: violence | Conf: %.1f%% | BBox: %s | Decision: REJECTED (Reason: pending temporal confirmation, %d/%d hits in %.1fs) | DB Candidate: NO",
+                        source_tag, frame_idx, best_conf * 100, best_bbox, len(recent_hits), s.violence_min_hits, window
+                    )
             else:
-                # If no tracker_state provided, report directly
                 events.append(
                     ThreatEvent(
                         threat_type="violence",
@@ -455,6 +556,7 @@ def detect_violence_and_fighting(
                         confidence=round(best_conf, 3),
                         bbox=best_bbox,
                         details=f"Violence classifier: {best_conf:.1%} confidence",
+                        extra={"model": "fight_yolov8n"},
                     )
                 )
 
@@ -470,13 +572,17 @@ def detect_falls_with_pose(
     frame_bgr: np.ndarray,
     ts_sec: float,
     tracker_state: Optional[dict] = None,
+    source_tag: str = "Live",
+    frame_idx: int = 0,
 ) -> tuple[list[ThreatEvent], list[dict]]:
     """
     Detects person collapse / falls using YOLOv8-pose skeleton analysis.
     Criteria:
-      1. Torso inclination angle >= fall_torso_angle_min_deg (vector from hip to shoulder
-         is tilted > 58 deg relative to vertical, indicating horizontal body posture).
-      2. Bounding box aspect ratio (width / height) >= fall_aspect_ratio_min (>= 1.10).
+      1. Rejects bottom-truncated close-up crops where hips are out of frame (prevents webcam sitting false alarms).
+      2. Rejects upright/seated postures where head is clearly above shoulders and torso angle is vertical.
+      3. Requires torso inclination angle >= fall_torso_angle_min_deg (>= 58 deg from vertical)
+         OR verified horizontal prone aspect ratio >= 1.40.
+      4. Requires temporal confirmation across >= fall_min_hits frames within fall_temporal_window_sec.
     """
     s = get_settings()
     if not s.fall_detection_enabled:
@@ -488,6 +594,7 @@ def detect_falls_with_pose(
 
     events: list[ThreatEvent] = []
     skeletons: list[dict] = []
+    h_img, w_img = frame_bgr.shape[:2]
 
     try:
         results = pose_model.predict(frame_bgr, conf=s.fall_min_conf, verbose=False)
@@ -515,21 +622,40 @@ def detect_falls_with_pose(
             ls, rs = kp[5], kp[6]
             lh, rh = kp[11], kp[12]
 
-            has_shoulders = (kp_c[5] > 0.25 or kp_c[6] > 0.25)
-            has_hips = (kp_c[11] > 0.25 or kp_c[12] > 0.25)
+            ls_c, rs_c = float(kp_c[5]), float(kp_c[6])
+            lh_c, rh_c = float(kp_c[11]), float(kp_c[12])
+
+            has_shoulders = (ls_c > 0.25 or rs_c > 0.25)
+            has_hips = (lh_c > 0.20 or rh_c > 0.20)
+
+            # Check 1: Bottom truncation (close-up webcam / seated at desk)
+            is_bottom_truncated = (y2 >= 0.93 * h_img)
+            if is_bottom_truncated and not has_hips:
+                log.info(
+                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: bottom-truncated close-up crop y2=%.0f, hips unobserved; insufficient evidence) | DB Candidate: NO",
+                    source_tag, frame_idx, conf * 100, x1, y1, x2, y2, y2
+                )
+                continue
+
+            # Check 2: Head vertical position relative to shoulders
+            head_pts_y = [float(kp[i][1]) for i in range(5) if float(kp_c[i]) > 0.20]
+            shoulder_pts_y = [float(kp[i][1]) for i in (5, 6) if float(kp_c[i]) > 0.20]
+            head_y = min(head_pts_y) if head_pts_y else y1
+            shoulder_y = min(shoulder_pts_y) if shoulder_pts_y else y1
+            is_head_above_shoulders = (shoulder_y - head_y > 0.10 * bh)
 
             torso_angle = 0.0
             if has_shoulders and has_hips:
-                if kp_c[5] > 0.25 and kp_c[6] > 0.25:
+                if ls_c > 0.25 and rs_c > 0.25:
                     sx, sy = (ls[0] + rs[0]) / 2.0, (ls[1] + rs[1]) / 2.0
-                elif kp_c[5] > 0.25:
+                elif ls_c > 0.25:
                     sx, sy = ls[0], ls[1]
                 else:
                     sx, sy = rs[0], rs[1]
 
-                if kp_c[11] > 0.25 and kp_c[12] > 0.25:
+                if lh_c > 0.20 and rh_c > 0.20:
                     hx, hy = (lh[0] + rh[0]) / 2.0, (lh[1] + rh[1]) / 2.0
-                elif kp_c[11] > 0.25:
+                elif lh_c > 0.20:
                     hx, hy = lh[0], lh[1]
                 else:
                     hx, hy = rh[0], rh[1]
@@ -538,12 +664,54 @@ def detect_falls_with_pose(
                 dy = abs(sy - hy)
                 torso_angle = math.degrees(math.atan2(dx, max(dy, 1e-4)))
 
-            is_torso_fallen = (torso_angle >= s.fall_torso_angle_min_deg)
-            is_aspect_fallen = (aspect_ratio >= s.fall_aspect_ratio_min)
+            # Check 3: Upright / seated posture rejection
+            if has_shoulders and has_hips:
+                if torso_angle < 48.0 or (is_head_above_shoulders and torso_angle < 55.0 and aspect_ratio < 1.35):
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: upright/seated posture, torso_angle=%.1f deg, head above shoulders) | DB Candidate: NO",
+                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle
+                    )
+                    continue
 
-            if is_torso_fallen or (is_aspect_fallen and aspect_ratio >= 1.30):
+            # Check 4: Missing hips without verified horizontal posture
+            if not has_hips:
+                shoulders_horizontal = (has_shoulders and abs(ls[0] - rs[0]) > 1.6 * abs(ls[1] - rs[1]))
+                if not (aspect_ratio >= 1.40 and not is_bottom_truncated and shoulders_horizontal):
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: missing hips and posture not verified horizontal) | DB Candidate: NO",
+                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                    )
+                    continue
+
+            # Candidate fall evaluation
+            is_candidate = False
+            if has_shoulders and has_hips and torso_angle >= s.fall_torso_angle_min_deg:
+                is_candidate = True
+            elif aspect_ratio >= 1.40 and not is_bottom_truncated:
+                is_candidate = True
+
+            if is_candidate:
+                # Check 5: Temporal confirmation
+                if tracker_state is not None:
+                    fall_hist = tracker_state.setdefault("fall_hits", [])
+                    fall_hist.append((ts_sec, conf, torso_angle, (x1, y1, x2, y2)))
+                    window = s.fall_temporal_window_sec
+                    recent_hits = [h for h in fall_hist if ts_sec - h[0] <= window]
+                    tracker_state["fall_hits"] = recent_hits
+                    if len(recent_hits) < s.fall_min_hits:
+                        log.info(
+                            "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: fall_detected | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: pending temporal confirmation, %d/%d hits in %.1fs) | DB Candidate: NO",
+                            source_tag, frame_idx, conf * 100, x1, y1, x2, y2, len(recent_hits), s.fall_min_hits, window
+                        )
+                        continue
+
                 fall_confidence = min(0.98, max(conf, 0.65) * (1.0 + min(aspect_ratio - 1.0, 0.5) * 0.3))
                 skeletons[-1]["is_fall"] = True
+
+                log.info(
+                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: fall_detected | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED (Torso angle=%.1f deg, aspect=%.2f) | DB Candidate: YES",
+                    source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle, aspect_ratio
+                )
 
                 events.append(
                     ThreatEvent(
@@ -553,7 +721,7 @@ def detect_falls_with_pose(
                         confidence=round(float(fall_confidence), 3),
                         bbox=(x1, y1, x2, y2),
                         details=f"Pose analysis: torso angle={torso_angle:.1f}deg, aspect_ratio={aspect_ratio:.2f}",
-                        extra={"torso_angle": torso_angle, "aspect_ratio": aspect_ratio},
+                        extra={"torso_angle": torso_angle, "aspect_ratio": aspect_ratio, "model": "yolov8n_pose"},
                     )
                 )
 
@@ -726,6 +894,8 @@ def analyze_frame_threats(
     detections: list[Detection],
     ts_sec: float,
     tracker_state: Optional[dict] = None,
+    source_tag: str = "Live",
+    frame_idx: int = 0,
 ) -> tuple[list[ThreatEvent], list[Detection]]:
     """
     Unified multi-model threat analysis entrypoint.
@@ -764,19 +934,27 @@ def analyze_frame_threats(
         tracker_state = {}
 
     # 2. Fire and Smoke Detection
-    fire_smoke_events = detect_fire_and_smoke(frame_bgr)
+    fire_smoke_events = detect_fire_and_smoke(
+        frame_bgr, ts_sec=ts_sec, tracker_state=tracker_state, source_tag=source_tag, frame_idx=frame_idx
+    )
     threat_events.extend(fire_smoke_events)
 
     # 3. Weapons and Firearms Detection
-    weapon_events = detect_firearms_and_weapons(frame_bgr, detections)
+    weapon_events = detect_firearms_and_weapons(
+        frame_bgr, detections, source_tag=source_tag, frame_idx=frame_idx
+    )
     threat_events.extend(weapon_events)
 
     # 4. Violence & Fighting Detection
-    violence_events = detect_violence_and_fighting(frame_bgr, ts_sec, tracker_state)
+    violence_events = detect_violence_and_fighting(
+        frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
+    )
     threat_events.extend(violence_events)
 
     # 5. Fall Detection via YOLOv8-pose
-    fall_events, skeletons = detect_falls_with_pose(frame_bgr, ts_sec, tracker_state)
+    fall_events, skeletons = detect_falls_with_pose(
+        frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
+    )
     threat_events.extend(fall_events)
     tracker_state["latest_skeletons"] = skeletons
 
