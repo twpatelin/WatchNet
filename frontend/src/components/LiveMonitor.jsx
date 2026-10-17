@@ -222,6 +222,32 @@ function SetupBanner({ dbCameras }) {
   );
 }
 
+// ─── Polygon Self-Intersection & Geometry Helpers ───────────────────────────
+function doSegmentsIntersect(p1, p2, p3, p4) {
+  function ccw(a, b, c) {
+    return (c[1] - a[1]) * (b[0] - a[0]) > (b[1] - a[1]) * (c[0] - a[0]);
+  }
+  return (ccw(p1, p3, p4) !== ccw(p2, p3, p4)) && (ccw(p1, p2, p3) !== ccw(p1, p2, p4));
+}
+
+function checkPolygonSelfIntersection(points) {
+  const n = points.length;
+  if (n < 4) return false;
+  for (let i = 0; i < n; i++) {
+    const p1 = points[i];
+    const p2 = points[(i + 1) % n];
+    for (let j = i + 1; j < n; j++) {
+      if (Math.abs(i - j) <= 1 || (i === 0 && j === n - 1)) continue;
+      const p3 = points[j];
+      const p4 = points[(j + 1) % n];
+      if (doSegmentsIntersect(p1, p2, p3, p4)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // ─── CameraCard Component ──────────────────────────────────────────────────
 function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected }) {
   const isWebcam = camMeta.type === 'webcam_push';
@@ -316,6 +342,14 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
       return;
     }
 
+    if (checkPolygonSelfIntersection(drawingPoints)) {
+      setZoneFeedback({
+        type: 'error',
+        message: 'Cannot save: Polygon edges cross or self-intersect. Please place vertices in sequential order.'
+      });
+      return;
+    }
+
     setZoneSaving(true);
     setZoneFeedback(null);
     try {
@@ -391,11 +425,24 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
     const newPt = [Math.round(normX * 10000) / 10000, Math.round(normY * 10000) / 10000];
     setDrawingPoints((prev) => {
+      // Deduplicate consecutive identical clicks
+      if (prev.length > 0) {
+        const last = prev[prev.length - 1];
+        if (Math.abs(newPt[0] - last[0]) < 0.005 && Math.abs(newPt[1] - last[1]) < 0.005) {
+          return prev;
+        }
+      }
       const nextPts = [...prev, newPt];
-      if (nextPts.length >= 3) {
+      const hasCrossing = checkPolygonSelfIntersection(nextPts);
+      if (hasCrossing) {
+        setZoneFeedback({
+          type: 'error',
+          message: 'Warning: Polygon edges cross or self-intersect! Please draw vertices sequentially in clockwise or counter-clockwise order.'
+        });
+      } else if (nextPts.length >= 3) {
         setZoneFeedback({
           type: 'info',
-          message: `${nextPts.length} points defined. Click "Save Zone" to store or keep clicking to add vertices.`
+          message: `${nextPts.length} points defined (valid simple polygon). Click "Save Zone" to store.`
         });
       } else {
         setZoneFeedback({
@@ -667,6 +714,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               src={API.streamUrl(camMeta.name)}
               alt={`${camMeta.name} Stream`}
               className="w-full h-full object-contain pointer-events-none"
+              onLoad={updateDims}
               onError={() => {
                 // If streaming response drops, toggle to snapshot polling fallback
                 setUseStream(false);
@@ -679,6 +727,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               src={API.snapshotUrl(camMeta.name)}
               alt={`${camMeta.name} Snapshot`}
               className="w-full h-full object-contain pointer-events-none"
+              onLoad={updateDims}
               onError={() => { /* Handled by interval */ }}
             />
           )
@@ -693,6 +742,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         {(() => {
           const activePoints = isDrawing ? drawingPoints : (savedZone || []);
           if (!isDrawing && (!activePoints || activePoints.length < 3)) return null;
+          const isCrossing = isDrawing && checkPolygonSelfIntersection(activePoints);
 
           return (
             <svg
@@ -713,9 +763,9 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               {activePoints.length >= 3 && (
                 <polygon
                   points={activePoints.map(p => `${p[0] * 1000},${p[1] * 1000}`).join(' ')}
-                  fill={isDrawing ? 'rgba(239, 68, 68, 0.28)' : 'rgba(245, 158, 11, 0.22)'}
-                  stroke={isDrawing ? '#ef4444' : '#f59e0b'}
-                  strokeWidth="3.5"
+                  fill={isDrawing ? (isCrossing ? 'rgba(239, 68, 68, 0.45)' : 'rgba(239, 68, 68, 0.28)') : 'rgba(245, 158, 11, 0.22)'}
+                  stroke={isDrawing ? (isCrossing ? '#dc2626' : '#ef4444') : '#f59e0b'}
+                  strokeWidth={isCrossing ? '4.5' : '3.5'}
                   strokeDasharray={isDrawing ? '8 4' : 'none'}
                 />
               )}
@@ -897,9 +947,9 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             <>
               <button
                 onClick={handleSaveZone}
-                disabled={zoneSaving}
-                className="bg-green-700 hover:bg-green-600 text-white text-[11px] px-2.5 py-1 rounded font-medium flex items-center gap-1 transition shadow-sm"
-                title="Save this restricted polygon"
+                disabled={zoneSaving || drawingPoints.length < 3 || checkPolygonSelfIntersection(drawingPoints)}
+                className="bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] px-2.5 py-1 rounded font-medium flex items-center gap-1 transition shadow-sm"
+                title={checkPolygonSelfIntersection(drawingPoints) ? "Cannot save self-intersecting polygon" : "Save this restricted polygon"}
               >
                 {zoneSaving ? <Loader size={11} className="animate-spin" /> : <Check size={11} />}
                 Save Zone
