@@ -81,6 +81,90 @@ class ZoneUpdate(BaseModel):
     polygon: list[list[float]] = []    # list of [x, y] coordinates in 0.0-1.0 range
 
 
+# ─── Polygon Geometry Validation ─────────────────────────────────────────────
+
+def _segments_intersect(
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
+    p4: tuple[float, float],
+) -> bool:
+    """Check if line segment p1-p2 strictly intersects line segment p3-p4."""
+    def ccw(a, b, c):
+        return (c[1] - a[1]) * (b[0] - a[0]) > (b[1] - a[1]) * (c[0] - a[0])
+
+    return (ccw(p1, p3, p4) != ccw(p2, p3, p4)) and (ccw(p1, p2, p3) != ccw(p1, p2, p4))
+
+
+def validate_and_clean_polygon(poly: list) -> list[list[float]]:
+    """
+    Validates that a restricted polygon is simple, non-self-intersecting, and has valid bounds.
+    Removes duplicate vertices and rejects crossing edges.
+    """
+    if not poly:
+        return []
+
+    # 1. Coordinate range validation & consecutive deduplication
+    dedup: list[list[float]] = []
+    for pt in poly:
+        if not isinstance(pt, (list, tuple)) or len(pt) != 2:
+            raise HTTPException(status_code=400, detail="Each vertex must contain [x, y] coordinates.")
+        try:
+            x = float(pt[0])
+            y = float(pt[1])
+        except (ValueError, TypeError):
+            raise HTTPException(status_code=400, detail="Vertex coordinates must be numbers.")
+
+        if not (0.0 <= x <= 1.0 and 0.0 <= y <= 1.0):
+            raise HTTPException(status_code=400, detail="Polygon coordinates must be normalized within [0.0, 1.0] range.")
+
+        rx, ry = round(x, 4), round(y, 4)
+        if not dedup or (abs(rx - dedup[-1][0]) > 0.005 or abs(ry - dedup[-1][1]) > 0.005):
+            dedup.append([rx, ry])
+
+    # Deduplicate closing vertex if identical to first
+    if len(dedup) > 1 and abs(dedup[0][0] - dedup[-1][0]) <= 0.005 and abs(dedup[0][1] - dedup[-1][1]) <= 0.005:
+        dedup.pop()
+
+    if len(dedup) < 3:
+        raise HTTPException(
+            status_code=400,
+            detail="Restricted zone polygon requires at least 3 vertices."
+        )
+
+    # 2. Non-zero area check (shoelace formula)
+    n = len(dedup)
+    area2 = 0.0
+    for i in range(n):
+        x1, y1 = dedup[i]
+        x2, y2 = dedup[(i + 1) % n]
+        area2 += (x1 * y2 - x2 * y1)
+    area = abs(area2) / 2.0
+    if area < 0.001:
+        raise HTTPException(
+            status_code=400,
+            detail="Polygon area is too small or vertices are collinear. Please draw an open enclosed area."
+        )
+
+    # 3. Simplicity check: no two non-adjacent edges may intersect
+    for i in range(n):
+        p1 = (dedup[i][0], dedup[i][1])
+        p2 = (dedup[(i + 1) % n][0], dedup[(i + 1) % n][1])
+        for j in range(i + 1, n):
+            # Adjacent edges share a vertex, skip
+            if abs(i - j) <= 1 or (i == 0 and j == n - 1):
+                continue
+            p3 = (dedup[j][0], dedup[j][1])
+            p4 = (dedup[(j + 1) % n][0], dedup[(j + 1) % n][1])
+            if _segments_intersect(p1, p2, p3, p4):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Invalid polygon: Edges {i + 1} and {j + 1} cross or self-intersect. Please place vertices in sequential order."
+                )
+
+    return dedup
+
+
 # ─── Helpers ────────────────────────────────────────────────────────────────
 
 def _get_camera_row(cam_name_or_id: str):
@@ -259,20 +343,8 @@ def update_camera_zone(
             raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
 
         poly = body.polygon or []
-        if poly:
-            if len(poly) < 3:
-                raise HTTPException(status_code=400, detail="Restricted zone polygon requires at least 3 vertices.")
-            clean_poly = []
-            for pt in poly:
-                if len(pt) != 2:
-                    raise HTTPException(status_code=400, detail="Each vertex must contain [x, y] coordinates.")
-                x = max(0.0, min(1.0, float(pt[0])))
-                y = max(0.0, min(1.0, float(pt[1])))
-                clean_poly.append([round(x, 4), round(y, 4)])
-            poly_str = json.dumps(clean_poly)
-        else:
-            clean_poly = []
-            poly_str = ""
+        clean_poly = validate_and_clean_polygon(poly) if poly else []
+        poly_str = json.dumps(clean_poly) if clean_poly else ""
 
         conn.execute(
             "UPDATE cameras SET restricted_zone=? WHERE id=?",

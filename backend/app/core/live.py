@@ -548,6 +548,31 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
     """
     with _cameras_lock:
         st = _cameras.get(cam_id)
+        if st is None or not st.running:
+            with get_conn() as conn:
+                row = conn.execute("SELECT * FROM cameras WHERE id=?", (db_camera_id,)).fetchone()
+            if row:
+                import json
+                zone_raw = row["restricted_zone"] if "restricted_zone" in row.keys() else ""
+                poly = None
+                if zone_raw and zone_raw.strip():
+                    try:
+                        poly = json.loads(zone_raw)
+                    except Exception:
+                        poly = None
+                norm_poly = [(float(p[0]), float(p[1])) for p in poly] if poly and len(poly) >= 3 else None
+                init_tracker = {"custom_polygon": norm_poly} if norm_poly else {}
+                st = CameraStatus(
+                    cam_id=cam_id,
+                    name=row["name"],
+                    source_type=row["source_type"],
+                    source_url=row["source_url"] or "",
+                    running=True,
+                    connected=True,
+                    restricted_polygon=norm_poly,
+                    tracker_state=init_tracker,
+                )
+                _cameras[cam_id] = st
 
     if st is None or not st.running:
         log.warning("[%s] Frame pushed but camera not running (status=%s)", cam_id, "None" if st is None else "stopped")
