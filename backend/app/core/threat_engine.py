@@ -178,7 +178,7 @@ def detect_fire_and_smoke(
 
     if model is not None:
         try:
-            min_c = min(s.fire_conf_min, s.smoke_conf_min)
+            min_c = s.fire_conf_min
             results = model.predict(frame_bgr, conf=min_c, verbose=False)
             if results and results[0].boxes is not None:
                 r = results[0]
@@ -215,59 +215,8 @@ def detect_fire_and_smoke(
                             )
 
                     elif "smoke" in label_name:
-                        # Check A: Base confidence threshold
-                        if conf < s.smoke_conf_min:
-                            log.info(
-                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: conf below smoke_conf_min %.1f%%) | DB Candidate: NO",
-                                source_tag, frame_idx, conf * 100, x1, y1, x2, y2, s.smoke_conf_min * 100
-                            )
-                            continue
-
-                        # Check B: Suppress floor patterns / smooth shadow gradients on dark objects
-                        # If the candidate smoke box occupies > 18% of the camera FOV, verify texture
-                        if area_ratio > 0.18:
-                            cx1, cy1 = max(int(x1), 0), max(int(y1), 0)
-                            cx2, cy2 = min(int(x2), w_img), min(int(y2), h_img)
-                            crop = frame_bgr[cy1:cy2, cx1:cx2]
-                            if crop.size > 0:
-                                gray_crop = cv2.cvtColor(crop, cv2.COLOR_BGR2GRAY)
-                                lap_var = float(cv2.Laplacian(gray_crop, cv2.CV_64F).var())
-                                if conf < 0.85 and lap_var < 28.0:
-                                    log.info(
-                                        "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: floor/shadow gradient without smoke plume dispersion, Laplacian var=%.1f < 28.0) | DB Candidate: NO",
-                                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, lap_var
-                                    )
-                                    continue
-
-                        # Check C: Temporal confirmation for smoke
-                        if tracker_state is not None:
-                            smoke_hist = tracker_state.setdefault("smoke_hits", [])
-                            smoke_hist.append((ts_sec, conf, (x1, y1, x2, y2)))
-                            window = s.smoke_temporal_window_sec
-                            recent_hits = [h for h in smoke_hist if ts_sec - h[0] <= window]
-                            tracker_state["smoke_hits"] = recent_hits
-                            if len(recent_hits) < s.smoke_min_hits:
-                                log.info(
-                                    "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: pending temporal confirmation, %d/%d hits in %.1fs) | DB Candidate: NO",
-                                    source_tag, frame_idx, conf * 100, x1, y1, x2, y2, len(recent_hits), s.smoke_min_hits, window
-                                )
-                                continue
-
-                        log.info(
-                            "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: smoke | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED (Temporal confirmed) | DB Candidate: YES",
-                            source_tag, frame_idx, conf * 100, x1, y1, x2, y2
-                        )
-                        events.append(
-                            ThreatEvent(
-                                threat_type="smoke",
-                                label="Smoke Inhalation Hazard Detected",
-                                severity="high" if conf >= 0.82 else "medium",
-                                confidence=round(conf, 3),
-                                bbox=(x1, y1, x2, y2),
-                                details=f"YOLOv8 Smoke plume classifier: {conf:.1%} confidence",
-                                extra={"model": "fire_smoke_yolov8n", "class": "smoke"},
-                            )
-                        )
+                        # Smoke detection is disabled for demonstration stability per user directive
+                        continue
         except Exception as exc:
             log.warning("Fire/Smoke YOLO model inference error: %s", exc)
     else:
@@ -750,6 +699,8 @@ def update_person_trajectories_and_zones(
     w_img: int,
     h_img: int,
     max_match_dist_px: float = 85.0,
+    source_tag: str = "Live",
+    frame_idx: int = 0,
 ) -> tuple[list[ThreatEvent], list[ThreatEvent]]:
     """
     Tracks persons across frames:
@@ -806,6 +757,10 @@ def update_person_trajectories_and_zones(
             if s.restricted_zone_enabled:
                 if curr_in_zone and not track.get("alerted_zone", False):
                     track["alerted_zone"] = True
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d crossed boundary at (%d,%d)) | DB Candidate: YES",
+                        source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, track["id"], int(item["cx"]), int(item["cy"])
+                    )
                     zone_events.append(
                         ThreatEvent(
                             threat_type="zone_intrusion",
@@ -814,33 +769,13 @@ def update_person_trajectories_and_zones(
                             confidence=round(item["det"].confidence, 3),
                             bbox=item["det"].bbox,
                             details=f"Track #{track['id']} crossed security boundary at ({int(item['cx'])}, {int(item['cy'])})",
-                            extra={"track_id": track["id"]},
+                            extra={"track_id": track["id"], "model": "yolov8n_zone"},
                         )
                     )
                 elif not curr_in_zone and track.get("alerted_zone", False):
                     track["alerted_zone"] = False
 
             track["in_zone"] = curr_in_zone
-
-            # Loitering check (only inside monitored perimeter)
-            duration = ts_sec - track["first_seen"]
-            if curr_in_zone and duration >= s.loitering_threshold_sec and not track.get("alerted_loiter", False):
-                first_cx, first_cy, _ = track["positions"][0]
-                total_disp = math.hypot(track["cx"] - first_cx, track["cy"] - first_cy)
-                if total_disp < 90.0:
-                    track["alerted_loiter"] = True
-                    loiter_events.append(
-                        ThreatEvent(
-                            threat_type="loitering",
-                            label=f"Prolonged Loitering (Track #{track['id']}, {int(duration)}s)",
-                            severity="medium",
-                            confidence=round(item["det"].confidence, 3),
-                            bbox=item["det"].bbox,
-                            details=f"Track #{track['id']} stationary for {duration:.1f}s (disp: {int(total_disp)}px)",
-                            extra={"track_id": track["id"]},
-                        )
-                    )
-
             updated_tracks.append(track)
         else:
             if ts_sec - track["last_seen"] < 4.0:
@@ -855,6 +790,10 @@ def update_person_trajectories_and_zones(
 
             if s.restricted_zone_enabled and curr_in_zone:
                 alerted_zone = True
+                log.info(
+                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d detected inside perimeter at (%d,%d)) | DB Candidate: YES",
+                    source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, tid, int(item["cx"]), int(item["cy"])
+                )
                 zone_events.append(
                     ThreatEvent(
                         threat_type="zone_intrusion",
@@ -863,7 +802,7 @@ def update_person_trajectories_and_zones(
                         confidence=round(item["det"].confidence, 3),
                         bbox=item["det"].bbox,
                         details=f"Track #{tid} detected inside perimeter at ({int(item['cx'])}, {int(item['cy'])})",
-                        extra={"track_id": tid},
+                        extra={"track_id": tid, "model": "yolov8n_zone"},
                     )
                 )
 
@@ -899,13 +838,10 @@ def analyze_frame_threats(
 ) -> tuple[list[ThreatEvent], list[Detection]]:
     """
     Unified multi-model threat analysis entrypoint.
-    Executes:
-      1. Fire & Smoke Hazard Detection (Model + Chromatic)
-      2. Weapon & Firearm Detection (Dedicated Firearm Model + Base COCO)
-      3. Violence & Physical Fight Detection (Model + Temporal confirmation)
-      4. Posture & Fall Detection (YOLOv8-pose)
-      5. Spatial Polygon Restricted-Zone Intrusion & Loitering
-      6. Crowd Density Clustering
+    Executes the 3 verified core surveillance capabilities:
+      1. Restricted Zone Intrusion (YOLOv8n Person Tracking + Polygon Geofencing)
+      2. Person Fall Detection (YOLOv8n-pose Keypoint Skeletal Analysis + Temporal Filter)
+      3. Fire Hazard Detection (YOLOv8 Fire Classifier + Chromatic Fallback)
     Returns:
       (threat_events, normal_detections)
     """
@@ -925,89 +861,43 @@ def analyze_frame_threats(
             persons.append(det)
         elif lbl in ("car", "truck", "bus", "motorcycle"):
             vehicles.append(det)
-        elif lbl in ("knife", "baseball bat", "scissors"):
-            pass  # handled in weapon detector
+            normal_objects.append(det)
         else:
             normal_objects.append(det)
 
     if tracker_state is None:
         tracker_state = {}
 
-    # 2. Fire and Smoke Detection
-    fire_smoke_events = detect_fire_and_smoke(
-        frame_bgr, ts_sec=ts_sec, tracker_state=tracker_state, source_tag=source_tag, frame_idx=frame_idx
-    )
-    threat_events.extend(fire_smoke_events)
+    # ─── Core Capability 1: Restricted Zone Intrusion ─────────────────────────
+    zone_events: list[ThreatEvent] = []
+    if s.restricted_zone_enabled:
+        zone_events, _ = update_person_trajectories_and_zones(
+            persons, ts_sec, tracker_state, w_img, h_img,
+            source_tag=source_tag, frame_idx=frame_idx
+        )
+        threat_events.extend(zone_events)
 
-    # 3. Weapons and Firearms Detection
-    weapon_events = detect_firearms_and_weapons(
-        frame_bgr, detections, source_tag=source_tag, frame_idx=frame_idx
-    )
-    threat_events.extend(weapon_events)
+    # ─── Core Capability 2: Person Fall Detection (YOLOv8-pose) ───────────────
+    fall_events: list[ThreatEvent] = []
+    if s.fall_detection_enabled:
+        fall_events, skeletons = detect_falls_with_pose(
+            frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
+        )
+        threat_events.extend(fall_events)
+        tracker_state["latest_skeletons"] = skeletons
 
-    # 4. Violence & Fighting Detection
-    violence_events = detect_violence_and_fighting(
-        frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
-    )
-    threat_events.extend(violence_events)
+    # ─── Core Capability 3: Active Fire Hazard Detection ──────────────────────
+    if s.fire_detection_enabled:
+        fire_events = detect_fire_and_smoke(
+            frame_bgr, ts_sec=ts_sec, tracker_state=tracker_state, source_tag=source_tag, frame_idx=frame_idx
+        )
+        threat_events.extend(fire_events)
 
-    # 5. Fall Detection via YOLOv8-pose
-    fall_events, skeletons = detect_falls_with_pose(
-        frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
-    )
-    threat_events.extend(fall_events)
-    tracker_state["latest_skeletons"] = skeletons
-
-    # 6. Polygon Zone Intrusion & Loitering
-    zone_events, loiter_events = update_person_trajectories_and_zones(
-        persons, ts_sec, tracker_state, w_img, h_img
-    )
-    threat_events.extend(zone_events)
-    threat_events.extend(loiter_events)
-
-    # Separate intruding/fallen persons from normal pedestrians
+    # Separate intruded/fallen persons from normal pedestrians
     intruded_bboxes = {ev.bbox for ev in zone_events + fall_events}
     for p in persons:
         if p.bbox not in intruded_bboxes:
             normal_objects.append(p)
-
-    # 7. Crowd Gathering Detection
-    if len(persons) >= s.crowd_threshold_count:
-        all_x1 = min(p.bbox[0] for p in persons)
-        all_y1 = min(p.bbox[1] for p in persons)
-        all_x2 = max(p.bbox[2] for p in persons)
-        all_y2 = max(p.bbox[3] for p in persons)
-        avg_conf = sum(p.confidence for p in persons) / len(persons)
-        threat_events.append(
-            ThreatEvent(
-                threat_type="crowd_gathering",
-                label=f"Crowd Gathering Alert ({len(persons)} persons)",
-                severity="medium",
-                confidence=round(avg_conf, 3),
-                bbox=(all_x1, all_y1, all_x2, all_y2),
-                details=f"{len(persons)} persons clustered in camera FOV",
-            )
-        )
-
-    # 8. Vehicles in restricted zone
-    poly_pts = get_polygon_pixel_points(s.restricted_polygon, w_img, h_img)
-    for v in vehicles:
-        vx1, vy1, vx2, vy2 = v.bbox
-        vcx = (vx1 + vx2) / 2.0
-        vcy = (vy1 + vy2) / 2.0
-        if s.restricted_zone_enabled and is_point_inside_polygon((vcx, vcy), poly_pts):
-            threat_events.append(
-                ThreatEvent(
-                    threat_type="vehicle_intrusion",
-                    label=f"Vehicle in Restricted Zone ({v.label})",
-                    severity="medium",
-                    confidence=v.confidence,
-                    bbox=v.bbox,
-                    details=f"{v.label} inside designated secured polygon",
-                )
-            )
-        else:
-            normal_objects.append(v)
 
     return threat_events, normal_objects
 
