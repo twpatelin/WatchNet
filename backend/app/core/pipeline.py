@@ -17,10 +17,11 @@ Key Workflow:
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Generator
+from typing import Generator, Optional
 
 import cv2
 import numpy as np
@@ -58,33 +59,59 @@ def iter_keyframes(
         cap.release()
 
 
-def process_video(video_id: int, video_path: Path) -> dict:
+def process_video(video_id: int, video_path: Path, test_mode: Optional[str] = None) -> dict:
     """
     Analyzes an uploaded video through the WatchNet Threat Detection pipeline.
     """
     s = get_settings()
     video_path = Path(video_path)
 
-    log.info("Processing video %d: %s", video_id, video_path.name)
+    log.info("Processing video %d: %s (explicit test_mode=%s)", video_id, video_path.name, test_mode)
 
     with get_conn() as conn:
         conn.execute("UPDATE videos SET status='processing' WHERE id=?", (video_id,))
         row = conn.execute(
-            "SELECT c.name FROM videos v LEFT JOIN cameras c ON c.id=v.camera_id WHERE v.id=?",
+            """SELECT v.test_mode, c.name, c.restricted_zone
+               FROM videos v
+               LEFT JOIN cameras c ON c.id=v.camera_id
+               WHERE v.id=?""",
             (video_id,),
         ).fetchone()
         camera_name = (row["name"] if row and row["name"] else "Recorded Feed")
+        db_test_mode = (row["test_mode"] if row and "test_mode" in row.keys() and row["test_mode"] else "all")
+        eff_test_mode = test_mode or db_test_mode
+
+        # Check for explicit custom polygon
+        custom_polygon = None
+        if row and "restricted_zone" in row.keys() and row["restricted_zone"]:
+            try:
+                parsed = json.loads(row["restricted_zone"])
+                if isinstance(parsed, list) and len(parsed) >= 3:
+                    custom_polygon = [(float(p[0]), float(p[1])) for p in parsed]
+            except Exception:
+                custom_polygon = None
+
+    if test_mode and test_mode != db_test_mode:
+        with get_conn() as conn:
+            conn.execute("UPDATE videos SET test_mode=? WHERE id=?", (test_mode, video_id))
 
     incidents_created = 0
     frames_processed = 0
     errors = 0
 
     # Video-level state tracking
-    tracker_state = {}
+    tracker_state = {
+        "is_live": False,
+        "custom_polygon": custom_polygon,
+        "test_mode": eff_test_mode,
+    }
     last_incident_ts = {}  # threat_type -> last_alert_sec
 
+    # For fall testing, run over consecutive frames (step of 4 frames) to capture posture dynamics
+    sample_step = 4 if eff_test_mode in ("fall_detected", "fall") else s.sample_every_n_frames
+
     try:
-        for frame_num, ts_sec, frame_bgr in iter_keyframes(video_path, s.sample_every_n_frames):
+        for frame_num, ts_sec, frame_bgr in iter_keyframes(video_path, sample_step):
             frames_processed += 1
             try:
                 # 1. Detect objects via YOLO
@@ -93,7 +120,8 @@ def process_video(video_id: int, video_path: Path) -> dict:
                 # 2. Run Threat Engine
                 threat_events, normal_objects = analyze_frame_threats(
                     frame_bgr, raw_detections, ts_sec, tracker_state,
-                    source_tag=f"Video #{video_id}", frame_idx=frame_num
+                    source_tag=f"Video #{video_id}", frame_idx=frame_num,
+                    test_mode=eff_test_mode,
                 )
 
                 # 3. For any verified threats, apply cooldown and save incident
@@ -137,14 +165,15 @@ def process_video(video_id: int, video_path: Path) -> dict:
                                 """INSERT INTO incidents
                                    (video_id, camera_name, threat_type, severity, confidence,
                                     frame_number, timestamp_sec, evidence_path, thumbnail_path,
-                                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes)
-                                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes, source)
+                                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                                 (
                                     video_id, camera_name, ev.threat_type, ev.severity,
                                     round(ev.confidence, 4), frame_num, round(ts_sec, 2),
                                     ev_rel, th_rel,
                                     round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1),
                                     ev.details,
+                                    "upload",
                                 ),
                             )
                             incident_id = cursor.lastrowid
