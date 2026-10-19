@@ -51,6 +51,11 @@ function VideoRow({ video, onProcess, onDelete, canOperate }) {
           <div className="flex items-center gap-2 flex-wrap">
             <span className="text-white font-medium text-sm truncate max-w-xs">{video.filename}</span>
             <StatusPill status={video.status} />
+            {video.test_mode && video.test_mode !== 'all' && (
+              <span className="text-[11px] px-2 py-0.5 rounded font-mono font-medium border bg-indigo-900/40 border-indigo-500/50 text-indigo-300">
+                🎯 {video.test_mode === 'fall_detected' ? 'Test: Fall Detection' : video.test_mode === 'zone_intrusion' ? 'Test: Zone Intrusion' : `Test: ${video.test_mode}`}
+              </span>
+            )}
           </div>
           <div className="text-xs text-slate-400 mt-1 flex flex-wrap gap-x-3 gap-y-0.5">
             <span>📷 {video.camera_name || 'Unknown Camera'}</span>
@@ -62,13 +67,13 @@ function VideoRow({ video, onProcess, onDelete, canOperate }) {
         </div>
         {canOperate && (
           <div className="flex items-center gap-1 flex-shrink-0">
-            {(video.status === 'pending' || video.status === 'error') && (
+            {(video.status === 'pending' || video.status === 'error' || video.status === 'done') && (
               <button
-                onClick={() => onProcess(video.id)}
+                onClick={() => onProcess(video.id, video.test_mode)}
                 className="p-1.5 rounded hover:bg-slate-700 text-slate-400 hover:text-green-400 transition-colors"
-                title="Start processing"
+                title="Run / Re-run processing"
               >
-                <Play size={15} />
+                <RefreshCw size={15} />
               </button>
             )}
             {confirming ? (
@@ -110,6 +115,7 @@ function UploadZone({ onUploaded }) {
   const [progress, setProgress] = useState(0);
   const [cameraName, setCameraName] = useState('Main Camera');
   const [location, setLocation] = useState('');
+  const [testMode, setTestMode] = useState('all');
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
 
@@ -121,9 +127,11 @@ function UploadZone({ onUploaded }) {
       fd.append('file', file);
       fd.append('camera_name', cameraName || 'Main Camera');
       fd.append('location', location);
+      fd.append('test_mode', testMode);
       fd.append('auto_process', 'true');
       const result = await API.uploadVideo(fd, setProgress);
-      setSuccess(`✓ Video uploaded (ID ${result.video_id}). Detection running in background.`);
+      const modeLabel = testMode === 'fall_detected' ? 'Fall Detection' : testMode === 'zone_intrusion' ? 'Zone Intrusion' : testMode === 'fire' ? 'Fire Hazard' : 'All Detectors';
+      setSuccess(`✓ Video uploaded (ID ${result.video_id}) with [${modeLabel}] test mode. Analysis running.`);
       onUploaded?.();
     } catch (err) {
       setError(err?.response?.data?.detail || err.message || 'Upload failed.');
@@ -147,8 +155,8 @@ function UploadZone({ onUploaded }) {
         Upload Video for Analysis
       </h3>
 
-      {/* Camera metadata */}
-      <div className="grid grid-cols-2 gap-3 mb-4">
+      {/* Camera metadata & Test Mode */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
         <div>
           <label className="block text-xs text-slate-400 mb-1">Camera Name</label>
           <input
@@ -166,6 +174,19 @@ function UploadZone({ onUploaded }) {
             className="w-full bg-slate-800 border border-slate-600 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-accent"
             placeholder="e.g. Main Entrance"
           />
+        </div>
+        <div>
+          <label className="block text-xs text-slate-400 mb-1 font-medium text-accent">Evaluation / Test Mode</label>
+          <select
+            value={testMode}
+            onChange={e => setTestMode(e.target.value)}
+            className="w-full bg-slate-800 border border-accent/60 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:border-accent font-medium"
+          >
+            <option value="all">🌐 All Detectors (Standard Pipeline)</option>
+            <option value="fall_detected">🤸 Person Fall Detection (YOLOv8-Pose)</option>
+            <option value="zone_intrusion">🛡️ Restricted Zone Intrusion (Polygon Geofence)</option>
+            <option value="fire">🔥 Fire Detection (Flame Classifier)</option>
+          </select>
         </div>
       </div>
 
@@ -252,9 +273,9 @@ export default function VideoManager() {
     return () => clearInterval(t);
   }, [videos, load]);
 
-  const handleProcess = async (id) => {
+  const handleProcess = async (id, testMode) => {
     try {
-      await API.processVideo(id);
+      await API.processVideo(id, testMode);
       load();
     } catch (err) {
       alert(err?.response?.data?.detail || 'Failed to start processing.');

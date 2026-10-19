@@ -42,8 +42,10 @@ export const listVideos = () =>
 export const getVideo = (id) =>
   api.get(`/videos/${id}`).then(r => r.data);
 
-export const processVideo = (id) =>
-  api.post(`/videos/${id}/process`).then(r => r.data);
+export const processVideo = (id, testMode) =>
+  api.post(`/videos/${id}/process`, null, {
+    params: testMode ? { test_mode: testMode } : {},
+  }).then(r => r.data);
 
 export const deleteVideo = (id) =>
   api.delete(`/videos/${id}`);

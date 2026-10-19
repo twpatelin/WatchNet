@@ -98,16 +98,18 @@ function EvidenceModal({ incident, onClose }) {
           {/* Details grid */}
           <div className="grid grid-cols-2 gap-3 text-sm mb-5">
             {[
-              ['Camera', incident.camera_name],
+              ['Source', incident.source === 'live' ? '🔴 Live Camera Stream' : '📁 Video Upload Analysis'],
+              ['Camera / Feed', incident.video_filename ? `${incident.camera_name} (${incident.video_filename})` : incident.camera_name],
               ['Timestamp', formatTime(incident.timestamp_sec)],
               ['Confidence', `${(incident.confidence * 100).toFixed(1)}%`],
               ['Frame', `#${incident.frame_number}`],
               ['Detected at', formatDate(incident.created_at)],
               ['Status', incident.acknowledged ? 'Acknowledged ✓' : 'Unacknowledged'],
+              ['Details', incident.notes || 'Automated Threat Detection'],
             ].map(([label, val]) => (
               <div key={label} className="bg-slate-800 rounded-lg p-3">
                 <div className="text-xs text-slate-400">{label}</div>
-                <div className="text-white font-medium mt-0.5">{val || '—'}</div>
+                <div className="text-white font-medium mt-0.5 truncate">{val || '—'}</div>
               </div>
             ))}
           </div>
@@ -147,6 +149,7 @@ function EvidenceModal({ incident, onClose }) {
 
 // ---- Incident row ----
 function IncidentRow({ inc, onOpen }) {
+  const isLive = inc.source === 'live';
   return (
     <tr
       className="border-b border-slate-800 hover:bg-slate-800/60 cursor-pointer transition-colors"
@@ -159,7 +162,7 @@ function IncidentRow({ inc, onOpen }) {
           ) : (
             <span className="w-2 h-2 bg-red-500 rounded-full flex-shrink-0 animate-pulse" />
           )}
-          <span className="text-slate-300 text-sm">#{inc.id}</span>
+          <span className="text-slate-300 text-sm font-mono">#{inc.id}</span>
         </div>
       </td>
       <td className="px-4 py-3">
@@ -168,9 +171,23 @@ function IncidentRow({ inc, onOpen }) {
       <td className="px-4 py-3">
         <SeverityBadge sev={inc.severity} />
       </td>
-      <td className="px-4 py-3 text-slate-300 text-sm">{inc.camera_name || '—'}</td>
+      <td className="px-4 py-3">
+        <span className={`inline-flex items-center text-[11px] px-1.5 py-0.5 rounded font-mono font-medium ${isLive ? 'bg-red-950/70 text-red-300 border border-red-700/60' : 'bg-slate-700 text-slate-300'}`}>
+          {isLive ? '🔴 LIVE' : '📁 UPLOAD'}
+        </span>
+      </td>
+      <td className="px-4 py-3 text-slate-300 text-sm max-w-xs truncate" title={inc.video_filename || inc.camera_name}>
+        {inc.video_filename ? (
+          <div>
+            <div className="font-medium text-white truncate">{inc.video_filename}</div>
+            <div className="text-[11px] text-slate-400">{inc.camera_name}</div>
+          </div>
+        ) : (
+          inc.camera_name || '—'
+        )}
+      </td>
       <td className="px-4 py-3 text-slate-400 text-sm">{formatTime(inc.timestamp_sec)}</td>
-      <td className="px-4 py-3 text-slate-400 text-sm">{(inc.confidence * 100).toFixed(0)}%</td>
+      <td className="px-4 py-3 text-slate-400 text-sm font-medium">{(inc.confidence * 100).toFixed(0)}%</td>
       <td className="px-4 py-3 text-slate-500 text-xs">{formatDate(inc.created_at)}</td>
       <td className="px-4 py-3">
         {inc.thumbnail_path && (
@@ -198,7 +215,7 @@ export default function IncidentList() {
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState(null);
   const [filters, setFilters] = useState({
-    threat_type: '', severity: '', acknowledged: '',
+    threat_type: '', severity: '', source: '', acknowledged: '',
   });
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 20;
@@ -212,6 +229,7 @@ export default function IncidentList() {
       };
       if (filters.threat_type) params.threat_type = filters.threat_type;
       if (filters.severity)    params.severity    = filters.severity;
+      if (filters.source)      params.source      = filters.source;
       if (filters.acknowledged !== '') params.acknowledged = filters.acknowledged === 'true';
       const data = await API.listIncidents(params);
       setIncidents(data.items || []);
@@ -266,6 +284,15 @@ export default function IncidentList() {
           ))}
         </select>
         <select
+          value={filters.source}
+          onChange={e => { setFilters(f => ({ ...f, source: e.target.value })); setPage(0); }}
+          className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
+        >
+          <option value="">All Sources</option>
+          <option value="upload">📁 Video Upload</option>
+          <option value="live">🔴 Live Stream</option>
+        </select>
+        <select
           value={filters.acknowledged}
           onChange={e => { setFilters(f => ({ ...f, acknowledged: e.target.value })); setPage(0); }}
           className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
@@ -274,9 +301,9 @@ export default function IncidentList() {
           <option value="false">Unacknowledged</option>
           <option value="true">Acknowledged</option>
         </select>
-        {(filters.threat_type || filters.severity || filters.acknowledged) && (
+        {(filters.threat_type || filters.severity || filters.source || filters.acknowledged) && (
           <button
-            onClick={() => { setFilters({ threat_type: '', severity: '', acknowledged: '' }); setPage(0); }}
+            onClick={() => { setFilters({ threat_type: '', severity: '', source: '', acknowledged: '' }); setPage(0); }}
             className="text-xs text-slate-400 hover:text-white flex items-center gap-1"
           >
             <X size={12} /> Clear
@@ -290,19 +317,19 @@ export default function IncidentList() {
           <table className="w-full">
             <thead className="border-b border-slate-700">
               <tr className="text-left text-xs text-slate-400">
-                {['ID', 'Threat', 'Severity', 'Camera', 'Time', 'Conf.', 'Detected At', 'Frame', ''].map(h => (
+                {['ID', 'Threat', 'Severity', 'Source', 'Camera / Video', 'Time', 'Conf.', 'Detected At', 'Frame', ''].map(h => (
                   <th key={h} className="px-4 py-3 font-medium">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={9} className="text-center py-12">
+                <tr><td colSpan={10} className="text-center py-12">
                   <Loader2 size={22} className="text-accent animate-spin mx-auto mb-2" />
                   <p className="text-slate-400 text-sm">Loading incidents…</p>
                 </td></tr>
               ) : incidents.length === 0 ? (
-                <tr><td colSpan={9} className="text-center py-14">
+                <tr><td colSpan={10} className="text-center py-14">
                   <CheckCircle size={28} className="text-green-600 mx-auto mb-2" />
                   <p className="text-slate-400 text-sm">No incidents found.</p>
                   <p className="text-slate-500 text-xs mt-1">

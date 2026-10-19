@@ -62,6 +62,7 @@ export function SeverityBadge({ sev }) {
 
 // ---- Recent incident row ----
 function IncidentRow({ inc }) {
+  const isLive = inc.source === 'live';
   return (
     <div className="flex items-center gap-3 py-2.5 border-b border-slate-800 last:border-0">
       {/* Thumbnail */}
@@ -82,6 +83,9 @@ function IncidentRow({ inc }) {
         <div className="flex items-center gap-2 flex-wrap">
           <ThreatBadge type={inc.threat_type} />
           <SeverityBadge sev={inc.severity} />
+          <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${isLive ? 'bg-red-950/70 text-red-300 border border-red-700/60' : 'bg-slate-700 text-slate-300'}`}>
+            {isLive ? '🔴 LIVE' : '📁 UPLOAD'}
+          </span>
           {inc.acknowledged ? (
             <CheckCircle size={12} className="text-green-500" title="Acknowledged" />
           ) : (
@@ -89,7 +93,7 @@ function IncidentRow({ inc }) {
           )}
         </div>
         <div className="text-xs text-slate-400 mt-0.5 truncate">
-          {inc.camera_name} &nbsp;·&nbsp; {formatTime(inc.timestamp_sec)} &nbsp;·&nbsp;
+          {inc.video_filename ? `Video: ${inc.video_filename}` : (inc.camera_name || 'Camera')} &nbsp;·&nbsp; {formatTime(inc.timestamp_sec)} &nbsp;·&nbsp;
           {(inc.confidence * 100).toFixed(0)}% confidence
         </div>
       </div>
