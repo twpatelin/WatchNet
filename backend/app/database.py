@@ -36,6 +36,7 @@ def init_db(db_path: Path) -> None:
             source_type TEXT    NOT NULL DEFAULT 'upload',   -- upload | webcam | rtsp
             source_url  TEXT    NOT NULL DEFAULT '',
             restricted_zone TEXT NOT NULL DEFAULT '',        -- JSON array of normalized polygon points [[x,y],...]
+            is_operational INTEGER NOT NULL DEFAULT 1,       -- 1 = operational channel, 0 = test fixture
             active      INTEGER NOT NULL DEFAULT 1,
             created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
         );
@@ -72,6 +73,8 @@ def init_db(db_path: Path) -> None:
             bbox_y2         REAL,
             acknowledged    INTEGER NOT NULL DEFAULT 0,
             notes           TEXT    NOT NULL DEFAULT '',
+            is_operational  INTEGER NOT NULL DEFAULT 1,     -- 1 = valid operational incident, 0 = legacy/test/excluded
+            provenance      TEXT    NOT NULL DEFAULT 'operational', -- operational | legacy_upload | legacy_unsupported | test_fixture | false_positive
             created_at      TEXT    NOT NULL DEFAULT (datetime('now'))
         );
 
@@ -89,6 +92,10 @@ def init_db(db_path: Path) -> None:
         cols = [r[1] for r in conn.execute("PRAGMA table_info(cameras)").fetchall()]
         if "restricted_zone" not in cols:
             conn.execute("ALTER TABLE cameras ADD COLUMN restricted_zone TEXT NOT NULL DEFAULT ''")
+        if "is_operational" not in cols:
+            conn.execute("ALTER TABLE cameras ADD COLUMN is_operational INTEGER NOT NULL DEFAULT 1")
+            conn.execute("UPDATE cameras SET is_operational = 1 WHERE name LIKE 'WATCHNET-CAM-%'")
+            conn.execute("UPDATE cameras SET is_operational = 0 WHERE name NOT LIKE 'WATCHNET-CAM-%'")
 
         # Migration check for videos table
         v_cols = [r[1] for r in conn.execute("PRAGMA table_info(videos)").fetchall()]
@@ -99,6 +106,41 @@ def init_db(db_path: Path) -> None:
         i_cols = [r[1] for r in conn.execute("PRAGMA table_info(incidents)").fetchall()]
         if "source" not in i_cols:
             conn.execute("ALTER TABLE incidents ADD COLUMN source TEXT NOT NULL DEFAULT 'upload'")
+        if "is_operational" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN is_operational INTEGER NOT NULL DEFAULT 1")
+        if "provenance" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN provenance TEXT NOT NULL DEFAULT 'operational'")
+
+        # Re-sync operational vs legacy classifications
+        conn.execute("""
+            UPDATE incidents
+            SET is_operational = 0, provenance = 'legacy_unsupported'
+            WHERE threat_type NOT IN ('person_detected', 'zone_intrusion', 'fall_detected', 'fire')
+        """)
+        conn.execute("""
+            UPDATE incidents
+            SET is_operational = 0, provenance = 'legacy_upload'
+            WHERE source != 'live'
+        """)
+        conn.execute("""
+            UPDATE incidents
+            SET is_operational = 0, provenance = 'test_fixture'
+            WHERE camera_name NOT LIKE 'WATCHNET-CAM-%'
+        """)
+        conn.execute("""
+            UPDATE incidents
+            SET is_operational = 0, provenance = 'false_positive'
+            WHERE id = 110 OR (threat_type = 'person_detected' AND confidence < 0.50)
+        """)
+        conn.execute("""
+            UPDATE incidents
+            SET is_operational = 1, provenance = 'operational'
+            WHERE source = 'live'
+              AND threat_type IN ('person_detected', 'zone_intrusion', 'fall_detected', 'fire')
+              AND camera_name LIKE 'WATCHNET-CAM-%'
+              AND id != 110
+              AND NOT (threat_type = 'person_detected' AND confidence < 0.50)
+        """)
 
 
 @contextmanager

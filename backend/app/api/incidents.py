@@ -18,35 +18,72 @@ from ..database import get_conn
 router = APIRouter(tags=["incidents"])
 
 
+SUPPORTED_THREAT_TYPES = (
+    "person_detected",
+    "zone_intrusion",
+    "fall_detected",
+    "fire",
+)
+
+
 @router.get("/stats")
-def get_stats(user: dict = Depends(get_current_user)):
-    """Dashboard stats — total incidents, by type, by severity, last 24h."""
+def get_stats(
+    scope: str = Query("operational", enum=["operational", "all", "archived"]),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Dashboard stats — calculated strictly according to WatchNet operational criteria:
+      - Scope 'operational': Valid incidents belonging to the 4 supported categories on operational cameras.
+      - Unsupported categories, obsolete upload tests, test fixtures, and false positives are excluded.
+      - Scope 'archived' / 'all': For audit view.
+    """
+    types_in = ",".join(f"'{t}'" for t in SUPPORTED_THREAT_TYPES)
+    base_where = f"WHERE is_operational = 1 AND threat_type IN ({types_in})" if scope == "operational" else (
+        f"WHERE (is_operational = 0 OR threat_type NOT IN ({types_in}))" if scope == "archived" else ""
+    )
+
     with get_conn() as conn:
-        total = conn.execute("SELECT COUNT(*) FROM incidents").fetchone()[0]
+        total = conn.execute(f"SELECT COUNT(*) FROM incidents {base_where}").fetchone()[0]
+        unack_clause = f"{base_where} AND acknowledged=0" if base_where else "WHERE acknowledged=0"
         unacked = conn.execute(
-            "SELECT COUNT(*) FROM incidents WHERE acknowledged=0"
+            f"SELECT COUNT(*) FROM incidents {unack_clause}"
         ).fetchone()[0]
-        by_type = conn.execute(
-            "SELECT threat_type, COUNT(*) as count FROM incidents GROUP BY threat_type ORDER BY count DESC"
-        ).fetchall()
-        by_severity = conn.execute(
-            "SELECT severity, COUNT(*) as count FROM incidents GROUP BY severity"
-        ).fetchall()
+
+        recent_clause = (
+            f"{base_where} AND created_at >= datetime('now', '-24 hours')"
+            if base_where else
+            "WHERE created_at >= datetime('now', '-24 hours')"
+        )
         recent = conn.execute(
-            """SELECT COUNT(*) FROM incidents
-               WHERE created_at >= datetime('now', '-24 hours')"""
+            f"SELECT COUNT(*) FROM incidents {recent_clause}"
         ).fetchone()[0]
-        videos_done = conn.execute(
-            "SELECT COUNT(*) FROM videos WHERE status='done'"
+
+        # Group by threat type
+        by_type_rows = conn.execute(
+            f"SELECT threat_type, COUNT(*) as count FROM incidents {base_where} GROUP BY threat_type"
+        ).fetchall()
+        type_map = {r["threat_type"]: r["count"] for r in by_type_rows}
+
+        # For operational dashboard, guarantee all 4 supported categories exist in the response
+        if scope == "operational":
+            by_type = {t: type_map.get(t, 0) for t in SUPPORTED_THREAT_TYPES}
+        else:
+            by_type = type_map
+
+        by_severity = conn.execute(
+            f"SELECT severity, COUNT(*) as count FROM incidents {base_where} GROUP BY severity"
+        ).fetchall()
+
+        total_archived = conn.execute(
+            f"SELECT COUNT(*) FROM incidents WHERE is_operational = 0 OR threat_type NOT IN ({types_in})"
         ).fetchone()[0]
-        videos_total = conn.execute("SELECT COUNT(*) FROM videos").fetchone()[0]
+
     return {
         "total_incidents": total,
         "unacknowledged": unacked,
         "last_24h": recent,
-        "videos_processed": videos_done,
-        "videos_total": videos_total,
-        "by_type": {r["threat_type"]: r["count"] for r in by_type},
+        "archived_total": total_archived,
+        "by_type": by_type,
         "by_severity": {r["severity"]: r["count"] for r in by_severity},
     }
 
@@ -58,13 +95,24 @@ def list_incidents(
     video_id: Optional[int] = Query(None),
     source: Optional[str] = Query(None),
     acknowledged: Optional[bool] = Query(None),
+    scope: str = Query("operational", enum=["operational", "archived", "all"]),
     limit: int = Query(100, le=500),
     offset: int = Query(0, ge=0),
     user: dict = Depends(get_current_user),
 ):
-    """List incidents with optional filters."""
+    """
+    List incidents with operational filtering.
+    Defaults to scope='operational' (showing only valid supported incidents).
+    Use scope='archived' to review legacy/test-fixture records.
+    """
     clauses = []
     params: list = []
+
+    types_in = ",".join(f"'{t}'" for t in SUPPORTED_THREAT_TYPES)
+    if scope == "operational":
+        clauses.append(f"i.is_operational = 1 AND i.threat_type IN ({types_in})")
+    elif scope == "archived":
+        clauses.append(f"(i.is_operational = 0 OR i.threat_type NOT IN ({types_in}))")
 
     if threat_type:
         clauses.append("i.threat_type = ?")
