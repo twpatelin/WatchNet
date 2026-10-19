@@ -16,7 +16,8 @@ import threading
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from typing import Optional
 
 from ..auth import get_current_user, require_operator
 from ..config import get_settings
@@ -36,10 +37,10 @@ def _safe_filename(original: str) -> str:
     return f"{uuid.uuid4().hex}{suffix}"
 
 
-def _run_pipeline_bg(video_id: int, video_path: Path) -> None:
+def _run_pipeline_bg(video_id: int, video_path: Path, test_mode: Optional[str] = None) -> None:
     """Run the detection pipeline in a background thread."""
     try:
-        process_video(video_id, video_path)
+        process_video(video_id, video_path, test_mode=test_mode)
     except Exception as e:
         log.error("Background pipeline failed for video %d: %s", video_id, e)
 
@@ -49,6 +50,7 @@ async def upload_video(
     file: UploadFile = File(...),
     camera_name: str = Form(default="Main Camera"),
     location: str = Form(default=""),
+    test_mode: str = Form(default="all"),
     auto_process: bool = Form(default=True),
     user: dict = Depends(get_current_user),
 ):
@@ -57,6 +59,12 @@ async def upload_video(
     The file is saved, a DB record is created, and processing starts in the background.
     """
     s = get_settings()
+
+    # Validate test_mode
+    valid_modes = {"all", "fall_detected", "zone_intrusion", "fire"}
+    norm_test_mode = test_mode.lower().strip()
+    if norm_test_mode not in valid_modes:
+        norm_test_mode = "all"
 
     # Validate extension
     suffix = Path(file.filename or "").suffix.lower()
@@ -98,19 +106,19 @@ async def upload_video(
             cam_id = cam["id"]
 
         conn.execute(
-            """INSERT INTO videos (camera_id, filename, filepath, status, uploaded_by)
-               VALUES (?,?,?,?,?)""",
-            (cam_id, file.filename, str(dest_path), "pending", user["id"]),
+            """INSERT INTO videos (camera_id, filename, filepath, status, test_mode, uploaded_by)
+               VALUES (?,?,?,?,?,?)""",
+            (cam_id, file.filename, str(dest_path), "pending", norm_test_mode, user["id"]),
         )
         video_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
 
-    log.info("Uploaded video %d (%s, %.1f MB)", video_id, file.filename, total_bytes / 1e6)
+    log.info("Uploaded video %d (%s, test_mode=%s, %.1f MB)", video_id, file.filename, norm_test_mode, total_bytes / 1e6)
 
     # Start background processing
     if auto_process:
         threading.Thread(
             target=_run_pipeline_bg,
-            args=(video_id, dest_path),
+            args=(video_id, dest_path, norm_test_mode),
             daemon=True,
         ).start()
 
@@ -118,8 +126,9 @@ async def upload_video(
         "video_id": video_id,
         "filename": file.filename,
         "size_bytes": total_bytes,
+        "test_mode": norm_test_mode,
         "status": "processing" if auto_process else "pending",
-        "message": "Video uploaded. Processing started in background." if auto_process
+        "message": f"Video uploaded (Test Mode: {norm_test_mode}). Processing started in background." if auto_process
                    else "Video uploaded. Call /process to start detection.",
     }
 
@@ -128,7 +137,7 @@ async def upload_video(
 def list_videos(user: dict = Depends(get_current_user)):
     with get_conn() as conn:
         rows = conn.execute(
-            """SELECT v.id, v.filename, v.status, v.duration_sec, v.frame_count,
+            """SELECT v.id, v.filename, v.status, v.duration_sec, v.frame_count, v.test_mode,
                       v.uploaded_at, v.processed_at,
                       c.name AS camera_name, c.location
                FROM videos v
@@ -153,23 +162,28 @@ def get_video(video_id: int, user: dict = Depends(get_current_user)):
 
 
 @router.post("/{video_id}/process")
-def process_video_endpoint(video_id: int, user: dict = Depends(require_operator)):
+def process_video_endpoint(
+    video_id: int,
+    test_mode: Optional[str] = Query(None),
+    user: dict = Depends(require_operator),
+):
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT filepath, status FROM videos WHERE id=?", (video_id,)
+            "SELECT filepath, status, test_mode FROM videos WHERE id=?", (video_id,)
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Video not found")
     if row["status"] == "processing":
         raise HTTPException(status_code=409, detail="Video is already being processed")
 
+    eff_mode = test_mode or (row["test_mode"] if "test_mode" in row.keys() else "all")
     video_path = Path(row["filepath"])
     threading.Thread(
         target=_run_pipeline_bg,
-        args=(video_id, video_path),
+        args=(video_id, video_path, eff_mode),
         daemon=True,
     ).start()
-    return {"message": "Processing started", "video_id": video_id}
+    return {"message": "Processing started", "video_id": video_id, "test_mode": eff_mode}
 
 
 @router.delete("/{video_id}", status_code=status.HTTP_204_NO_CONTENT)

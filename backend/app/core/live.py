@@ -217,8 +217,8 @@ def _process_frame_ai(
                 """INSERT INTO incidents
                    (camera_name, threat_type, severity, confidence,
                     frame_number, timestamp_sec, evidence_path, thumbnail_path,
-                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes, source)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'live')""",
                 (
                     status.name, ev.threat_type, ev.severity,
                     round(ev.confidence, 4), frame_idx, round(ts_sec, 2),
