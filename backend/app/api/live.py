@@ -68,9 +68,14 @@ def _ensure_default_cameras() -> None:
 # ─── Schemas ────────────────────────────────────────────────────────────────
 
 class CameraConfig(BaseModel):
-    source_url: str = ""       # RTSP / MJPEG URL for phone cameras; empty for webcam
+    name: Optional[str] = None
+    source_url: str = ""       # RTSP / MJPEG / WebCap URL for phone cameras; empty for webcam
     location: str = ""
     active: bool = True
+
+
+class TestUrlRequest(BaseModel):
+    url: Optional[str] = None
 
 
 class StartRequest(BaseModel):
@@ -240,42 +245,41 @@ def update_camera(
     cfg: CameraConfig,
     user: dict = Depends(require_operator),
 ):
-    """Update a camera's stream URL and settings."""
+    """Update a camera's name, stream URL, location, and enabled/disabled settings."""
     with get_conn() as conn:
-        row = conn.execute(
-            "SELECT id FROM cameras WHERE name=?", (cam_name,)
-        ).fetchone()
+        row = _get_camera_row(cam_name)
         if row is None:
             raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
+        new_name = cfg.name.strip() if cfg.name and cfg.name.strip() else row["name"]
         conn.execute(
-            "UPDATE cameras SET source_url=?, location=?, active=? WHERE id=?",
-            (cfg.source_url.strip(), cfg.location.strip(), int(cfg.active), row["id"]),
+            "UPDATE cameras SET name=?, source_url=?, location=?, active=? WHERE id=?",
+            (new_name, cfg.source_url.strip(), cfg.location.strip(), int(cfg.active), row["id"]),
         )
-    return {"message": "Camera updated", "name": cam_name}
+    return {"message": "Camera updated successfully", "name": new_name}
 
 
 @router.post("/cameras/{cam_name}/test")
 def test_camera_url(
     cam_name: str,
+    req: TestUrlRequest = TestUrlRequest(),
     user: dict = Depends(require_operator),
 ):
     """
-    Test the configured RTSP/MJPEG URL for this camera.
+    Test the configured RTSP / WebCap / MJPEG URL for this camera.
     Opens the stream, reads one frame, and returns the result.
     Does NOT start monitoring — just validates the URL.
     """
-    with get_conn() as conn:
-        row = conn.execute(
-            "SELECT source_url, source_type FROM cameras WHERE name=?", (cam_name,)
-        ).fetchone()
+    row = _get_camera_row(cam_name)
     if row is None:
         raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
     if row["source_type"] == "webcam_push":
-        return {"ok": True, "message": "Webcam (browser push) — no URL to test", "resolution": None}
-    if not row["source_url"]:
-        raise HTTPException(status_code=400, detail="No stream URL configured for this camera")
+        return {"ok": True, "message": "Webcam (browser push) — ready for local streaming", "resolution": None, "format": "Webcam Push"}
 
-    result = test_stream_url(row["source_url"], timeout=6.0)
+    test_url = (req.url or row["source_url"] or "").strip()
+    if not test_url:
+        raise HTTPException(status_code=400, detail="No stream URL provided or configured for this camera")
+
+    result = test_stream_url(test_url, timeout=4.0)
     return result
 
 

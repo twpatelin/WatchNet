@@ -22,8 +22,11 @@ from __future__ import annotations
 
 import logging
 import queue
+import re
 import threading
 import time
+import urllib.parse
+import urllib.request
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -256,66 +259,184 @@ def _process_frame_ai(
     return new_events, annotated_jpeg
 
 
-# ─── Stream URL Normalization Helper ─────────────────────────────────────────
+# ─── Stream URL Normalization & WebCap Scraper Helper ───────────────────────
+
+def _extract_stream_urls_from_html(html_text: str, base_url: str) -> list[str]:
+    """
+    Scrapes embedded video stream endpoints from WebCap / IP Webcam web dashboard.
+    Extracts <img>, <video>, <source>, <script> stream URLs.
+    """
+    found: list[str] = []
+    # 1. HTML video/image tags
+    tag_matches = re.findall(
+        r'<(?:img|video|source|iframe)[^>]+(?:src|data-src)=["\']([^"\']+)["\']',
+        html_text, re.IGNORECASE
+    )
+    for src in tag_matches:
+        src_lower = src.lower()
+        if any(kw in src_lower for kw in ["video", "feed", "mjpeg", "mjpg", "stream", "live", "shot", "capture"]):
+            full = urllib.parse.urljoin(base_url, src)
+            if full not in found:
+                found.append(full)
+
+    # 2. JavaScript / JSON variable assignments
+    js_matches = re.findall(
+        r'["\'](/[^"\']*(?:video|videofeed|mjpeg|mjpg|stream|shot\.jpg)[^"\']*)["\']',
+        html_text, re.IGNORECASE
+    )
+    for path in js_matches:
+        full = urllib.parse.urljoin(base_url, path)
+        if full not in found:
+            found.append(full)
+
+    # 3. RTSP URLs inside HTML or scripts
+    rtsp_matches = re.findall(r'(rtsp://[^\s"\'<>]+)', html_text, re.IGNORECASE)
+    for r_url in rtsp_matches:
+        if r_url not in found:
+            found.append(r_url)
+
+    return found
+
 
 def normalize_stream_url(url: str) -> list[str]:
     """
-    Returns candidate stream URLs.
-    If user enters 'http://192.168.43.123:8080', candidates include:
-    ['http://192.168.43.123:8080/video', 'http://192.168.43.123:8080/videofeed', ...]
+    Resolves any camera URL (WebCap dashboard, IP Webcam, MJPEG, or RTSP) into candidate direct video streams.
+    Handles bare IPs, web dashboard pages, and standard CCTV stream routes.
     """
     url = url.strip()
     if not url:
         return []
 
-    # Handle https typos for local IP Webcam
+    # If scheme missing, default to http://
+    if not url.startswith("http://") and not url.startswith("https://") and not url.startswith("rtsp://") and not url.startswith("rtmp://"):
+        url = "http://" + url
+
+    # Handle https typos for local LAN phone cameras
     if url.startswith("https://"):
         url = "http://" + url[8:]
 
-    candidates = [url]
-    # Check if missing endpoint path
-    parsed_parts = url.split("://", 1)
-    if len(parsed_parts) == 2:
-        host_port = parsed_parts[1].split("/", 1)
-        if len(host_port) == 1 or not host_port[1].strip():
-            base = url.rstrip("/")
-            candidates = [
-                f"{base}/video",
-                f"{base}/videofeed",
-                f"{base}/shot.jpg",
-                base,
-            ]
+    candidates: list[str] = []
+
+    # If RTSP stream, try as-is and common RTSP paths
+    if url.startswith("rtsp://"):
+        candidates.append(url)
+        parsed = urllib.parse.urlparse(url)
+        base = f"rtsp://{parsed.netloc}"
+        for ep in ["/h264_pcm.sdp", "/live", "/ch0", "/onvif1"]:
+            cand = f"{base}{ep}"
+            if cand not in candidates:
+                candidates.append(cand)
+        return candidates
+
+    parsed = urllib.parse.urlparse(url)
+    base = f"{parsed.scheme}://{parsed.netloc}"
+    path = parsed.path.lower()
+
+    # If already pointing to an obvious direct video stream endpoint, return it immediately without HTTP probe
+    is_direct_endpoint = any(path.endswith(ext) or ext in path for ext in [".mjpg", ".mjpeg", ".mp4", "/video", "/videofeed", "/stream", "/shot.jpg", "action=stream"])
+    if is_direct_endpoint:
+        return [url]
+
+    # Probe the URL via fast HTTP GET (timeout 2.5s) to check if it returns HTML dashboard
+    try:
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "WatchNet-SmartHome/2.0"}
+        )
+        with urllib.request.urlopen(req, timeout=2.5) as resp:
+            content_type = resp.headers.get("Content-Type", "").lower()
+            if "multipart/x-mixed-replace" in content_type or "video/" in content_type:
+                # Direct stream confirmed!
+                if url not in candidates:
+                    candidates.insert(0, url)
+                return candidates
+            elif "text/html" in content_type:
+                # HTML Dashboard returned (e.g. WebCap web interface)
+                html_bytes = resp.read(65536)
+                html_text = html_bytes.decode("utf-8", errors="ignore")
+                extracted = _extract_stream_urls_from_html(html_text, url)
+                for ext_u in extracted:
+                    if ext_u not in candidates:
+                        candidates.append(ext_u)
+    except Exception as exc:
+        log.debug("HTTP stream probe on %s failed: %s", url, exc)
+
+    # Standard WebCap / Android IP Webcam endpoint matrix
+    standard_endpoints = [
+        f"{base}/video",
+        f"{base}/videofeed",
+        f"{base}/mjpeg",
+        f"{base}/stream",
+        f"{base}/live",
+        f"{base}/mjpg/video.mjpg",
+        f"{base}/video.cgi",
+        f"{base}/?action=stream",
+        f"{base}/shot.jpg",
+    ]
+    for ep in standard_endpoints:
+        if ep not in candidates:
+            candidates.append(ep)
+
+    # RTSP fallbacks if phone supports RTSP on same host
+    host = parsed.hostname or "127.0.0.1"
+    port = parsed.port or 8080
+    candidates.append(f"rtsp://{host}:{port}/h264_pcm.sdp")
+    candidates.append(f"rtsp://{host}:8554/live")
+
+    if url not in candidates:
+        candidates.append(url)
+
     return candidates
 
 
-# ─── RTSP / IP Webcam Worker Thread ──────────────────────────────────────────
+# ─── RTSP / WebCap / IP Webcam Worker Thread ────────────────────────────────
 
 class RtspWorker(threading.Thread):
     """
-    Connects to Android IP Webcam / RTSP stream via OpenCV.
-    Samples frames, runs Threat Engine, generates annotated snapshots,
-    and updates heartbeat and status.
+    Connects to Android WebCap / IP Webcam / RTSP stream via OpenCV.
+    Decoupled Architecture:
+      1. Background capture thread drains stream frames at full rate (zero network buffer lag).
+      2. AI worker thread runs Threat Engine at controlled cadence (0.35s ~ 3 FPS) without stalling video.
+      3. Automatically reconnects on network drop or phone sleep.
     """
-    DETECT_INTERVAL_SEC = 1.5       # AI detection cadence
-    HEARTBEAT_INTERVAL_SEC = 2.5    # UI status heartbeat
-    RECONNECT_DELAY_SEC = 4.0
+    DETECT_INTERVAL_SEC = 0.35      # ~3 FPS AI detection cadence per camera (ideal for i5 CPU)
+    HEARTBEAT_INTERVAL_SEC = 2.0    # UI status heartbeat
+    RECONNECT_DELAY_SEC = 3.0       # Reconnect delay
 
     def __init__(self, status: CameraStatus, db_camera_id: int):
-        super().__init__(daemon=True, name=f"rtsp-{status.cam_id}")
+        super().__init__(daemon=True, name=f"worker-{status.cam_id}")
         self.status = status
         self.db_camera_id = db_camera_id
+        self._raw_frame: Optional[np.ndarray] = None
+        self._raw_frame_lock = threading.Lock()
+        self._capture_active = False
+
+    def _capture_loop(self, cap: cv2.VideoCapture) -> None:
+        """Dedicated high-speed frame ingestion loop to prevent buffer lag."""
+        s = self.status
+        while s.running and self._capture_active:
+            ok, frame = cap.read()
+            if not ok or frame is None or frame.size == 0:
+                log.warning("[%s] Frame read failed or stream ended", s.cam_id)
+                break
+            with self._raw_frame_lock:
+                self._raw_frame = frame
+            s.frame_count += 1
+            s.last_frame_ts = time.monotonic()
+            time.sleep(0.01)  # small pause to allow other threads to execute
+        self._capture_active = False
 
     def run(self) -> None:
         s = self.status
-        log.info("[%s] Worker starting for %s", s.cam_id, s.source_url)
+        log.info("[%s] Smart Home CCTV Worker starting for %s", s.cam_id, s.source_url)
         start_ts = time.monotonic()
         frame_idx = 0
 
-        # Determine effective stream URL
-        candidates = normalize_stream_url(s.source_url)
-        effective_url = candidates[0] if candidates else s.source_url
-
         while s.running:
+            # Resolve candidate stream URLs
+            candidates = normalize_stream_url(s.source_url)
+            effective_url = candidates[0] if candidates else s.source_url
+
             cap = None
             opened = False
 
@@ -324,20 +445,24 @@ class RtspWorker(threading.Thread):
                 if not s.running:
                     break
                 test_cap = cv2.VideoCapture(cand)
-                test_cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000)
-                test_cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 4000)
+                test_cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 4000)
+                test_cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 3500)
+                test_cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+
                 if test_cap.isOpened():
-                    ok, _ = test_cap.read()
-                    if ok:
+                    ok, initial_frame = test_cap.read()
+                    if ok and initial_frame is not None and initial_frame.size > 0:
                         cap = test_cap
                         effective_url = cand
                         opened = True
+                        with self._raw_frame_lock:
+                            self._raw_frame = initial_frame
                         break
                     test_cap.release()
 
             if not opened or cap is None:
                 s.connected = False
-                s.error = "Cannot connect to camera stream. Verify IP address, port, and that IP Webcam is active."
+                s.error = "Cannot connect to camera stream. Ensure phone is on the same hotspot/Wi-Fi and WebCap server is started."
                 _broadcast(s.cam_id, {
                     "type": "status",
                     "cam_id": s.cam_id,
@@ -356,7 +481,17 @@ class RtspWorker(threading.Thread):
                 "error": None,
                 "active_url": effective_url,
             })
-            log.info("[%s] Connected to stream: %s", s.cam_id, effective_url)
+            log.info("[%s] Successfully connected to live stream: %s", s.cam_id, effective_url)
+
+            # Start high-speed stream capture thread
+            self._capture_active = True
+            capture_thread = threading.Thread(
+                target=self._capture_loop,
+                args=(cap,),
+                daemon=True,
+                name=f"cap-{s.cam_id}"
+            )
+            capture_thread.start()
 
             last_detect = 0.0
             last_heartbeat = 0.0
@@ -364,11 +499,14 @@ class RtspWorker(threading.Thread):
             fps_start = time.monotonic()
 
             try:
-                while s.running:
-                    ok, frame = cap.read()
-                    if not ok or frame is None:
-                        log.warning("[%s] Stream frame read failed", s.cam_id)
-                        break
+                while s.running and self._capture_active:
+                    # Get latest frame from capture thread
+                    with self._raw_frame_lock:
+                        frame = self._raw_frame.copy() if self._raw_frame is not None else None
+
+                    if frame is None:
+                        time.sleep(0.04)
+                        continue
 
                     now = time.monotonic()
                     ts_sec = now - start_ts
@@ -377,7 +515,7 @@ class RtspWorker(threading.Thread):
                     s.frame_count = frame_idx
                     s.last_frame_ts = now
 
-                    # ── Run AI Threat Detection at controlled interval ──
+                    # Run AI Threat Detection at controlled interval
                     if now - last_detect >= self.DETECT_INTERVAL_SEC:
                         last_detect = now
                         try:
@@ -392,7 +530,7 @@ class RtspWorker(threading.Thread):
                         except Exception as exc:
                             log.error("[%s] AI detection error: %s", s.cam_id, exc)
                     else:
-                        # Quick annotation for smooth live preview
+                        # Quick HUD overlay using cached detections for smooth display
                         if s.cached_threats or s.cached_detections:
                             annotated = draw_security_hud(
                                 frame, s.cached_detections, s.cached_threats,
@@ -409,12 +547,14 @@ class RtspWorker(threading.Thread):
                                 with s.latest_jpeg_lock:
                                     s.latest_jpeg = bytes(buf)
 
-                    # ── Periodic Heartbeat ──
+                    # Periodic Heartbeat
                     if now - last_heartbeat >= self.HEARTBEAT_INTERVAL_SEC:
                         elapsed = now - fps_start
                         if elapsed > 0:
                             s.fps_actual = round(fps_count / elapsed, 1)
                         last_heartbeat = now
+                        fps_count = 0
+                        fps_start = now
                         _broadcast(s.cam_id, {
                             "type": "heartbeat",
                             "cam_id": s.cam_id,
@@ -423,7 +563,12 @@ class RtspWorker(threading.Thread):
                             "ts": round(ts_sec, 1),
                         })
 
+                    time.sleep(0.03)  # ~30 FPS loop for UI updates
+
             finally:
+                self._capture_active = False
+                if capture_thread.is_alive():
+                    capture_thread.join(timeout=1.5)
                 if cap is not None:
                     cap.release()
                 if s.running:
@@ -625,17 +770,36 @@ def get_snapshot(cam_id: str) -> bytes:
         return st.latest_jpeg if st.latest_jpeg is not None else get_standby_jpeg()
 
 
-def test_stream_url(url: str, timeout: float = 6.0) -> dict:
+def test_stream_url(url: str, timeout: float = 4.0) -> dict:
     """
     Tests connectivity to an IP camera stream URL.
-    Tries primary URL and normalized variants (/video, /videofeed).
+    Probes WebCap HTML dashboards, direct MJPEG streams, and RTSP streams.
+    Returns verified resolution, active stream URL, and stream format.
     """
     candidates = normalize_stream_url(url)
     if not candidates:
-        return {"ok": False, "error": "No stream URL specified", "resolution": None}
+        return {"ok": False, "error": "No stream URL specified", "resolution": None, "format": None}
+
+    # Fast TCP port reachability check to prevent slow OpenCV timeouts on unreachable hosts
+    parsed = urllib.parse.urlparse(candidates[0])
+    if parsed.scheme in ("http", "https", "rtsp") and parsed.hostname:
+        default_port = 554 if parsed.scheme == "rtsp" else (443 if parsed.scheme == "https" else 80)
+        port = parsed.port or default_port
+        import socket
+        try:
+            with socket.create_connection((parsed.hostname, port), timeout=min(timeout, 2.0)):
+                pass
+        except Exception as conn_err:
+            return {
+                "ok": False,
+                "error": f"Cannot connect to {parsed.hostname}:{port} ({conn_err}). Ensure your Android phone is on the same Wi-Fi/hotspot and WebCap / IP Webcam is running.",
+                "resolution": None,
+                "format": None,
+            }
 
     last_error = "Cannot open stream"
-    for cand in candidates:
+    # Limit OpenCV probe to top candidates (e.g. extracted direct stream + primary endpoint)
+    for cand in candidates[:4]:
         try:
             cap = cv2.VideoCapture(cand)
             cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, int(timeout * 1000))
@@ -644,24 +808,37 @@ def test_stream_url(url: str, timeout: float = 6.0) -> dict:
             if cap.isOpened():
                 ok, frame = cap.read()
                 cap.release()
-                if ok and frame is not None:
+                if ok and frame is not None and frame.size > 0:
                     h, w = frame.shape[:2]
+                    cand_lower = cand.lower()
+                    if cand_lower.startswith("rtsp://"):
+                        fmt = "RTSP Stream"
+                    elif any(k in cand_lower for k in ["/video", "/videofeed", "mjpeg", "mjpg", "/stream", "action=stream"]):
+                        fmt = "MJPEG Stream"
+                    elif "shot.jpg" in cand_lower or "snapshot" in cand_lower:
+                        fmt = "JPEG Snapshot Feed"
+                    else:
+                        fmt = "HTTP Video Feed"
+
                     return {
                         "ok": True,
                         "error": None,
                         "resolution": [w, h],
                         "active_url": cand,
+                        "format": fmt,
+                        "message": f"Successfully verified {fmt} at {cand} ({w}x{h} px)",
                     }
                 else:
-                    last_error = f"Connected to {cand} but no video frame received"
+                    last_error = f"Connected to {cand} but no valid video frame received"
             else:
                 cap.release()
-                last_error = f"Cannot open URL: {cand}"
+                last_error = f"Cannot open stream at {cand}"
         except Exception as e:
             last_error = str(e)
 
     return {
         "ok": False,
-        "error": f"{last_error}. Ensure phone is on the same hotspot/Wi-Fi and IP Webcam is running.",
+        "error": f"{last_error}. Ensure your Android phone is on the same Wi-Fi/hotspot, WebCap / IP Webcam is running, and the URL is reachable.",
         "resolution": None,
+        "format": None,
     }

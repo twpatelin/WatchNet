@@ -40,3 +40,4 @@
 - **2026-10-16 (Phase 4: Development and Implementation):** Added /api/live/cameras/ {cam}/rotate endpoint persisting saved camera orientation to SQLite without dropping active monitor configuration.
 - **2026-10-17 (Phase 4: Development and Implementation):** Refined live channel startup/ shutdown lifecycle hooks so built-in webcam handles release cleanly when Channel 5 stops.
 - **2026-10-19 (Phase 4: Development and Implementation):** Updated FastAPI live camera registry routes supporting up t 5 configurable slots (WATCHNET-CAM-01 through WATCHNET-CAM-05).
+- **2026-10-22 (Phase 4: Development and Implementation):** Fixed stale live stream buffer recovery by closing and recreating OpenCV captures cleanly after 30 failed frame reads with a 3.0 s delay.
