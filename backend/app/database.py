@@ -130,7 +130,11 @@ def init_db(db_path: Path) -> None:
         conn.execute("""
             UPDATE incidents
             SET is_operational = 0, provenance = 'false_positive'
-            WHERE id = 110 OR (threat_type = 'person_detected' AND confidence < 0.50)
+            WHERE id = 110 
+               OR (threat_type = 'person_detected' AND confidence < 0.50)
+               OR (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-05')
+               OR (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-01')
+               OR id IN (104, 105, 106, 117, 118, 119, 121)
         """)
         conn.execute("""
             UPDATE incidents
@@ -140,6 +144,8 @@ def init_db(db_path: Path) -> None:
               AND camera_name LIKE 'WATCHNET-CAM-%'
               AND id != 110
               AND NOT (threat_type = 'person_detected' AND confidence < 0.50)
+              AND NOT (threat_type = 'zone_intrusion' AND camera_name IN ('WATCHNET-CAM-05', 'WATCHNET-CAM-01'))
+              AND id NOT IN (104, 105, 106, 117, 118, 119, 121)
         """)
 
 

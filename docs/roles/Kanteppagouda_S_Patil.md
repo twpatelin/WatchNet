@@ -40,3 +40,4 @@
 - **2026-10-16 (Phase 4: Development and Implementation):** Wrote test_video_evidence_pipeline.py validating snapshot creation, raw clean frame preservation, thumbnail generation, and pre/ post clip completion.
 - **2026-10-17 (Phase 4: Development and Implementation):** Ran initial automated pipeline check scripts validating end-to-end sample video detection and SQLite event logging.
 - **2026-10-19 (Phase 4: Development and Implementation):** Added initial verify_pipeline.py script assertions verifying DB incident tables and generated snapshot assets.
+- **2026-10-22 (Phase 4: Development and Implementation):** Wrote empirical test helper checking uploaded vs live incident separation and tracking DB row integrity.
