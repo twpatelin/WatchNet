@@ -615,28 +615,49 @@ def detect_falls_with_pose(
 
             # Check 3: Upright / seated posture rejection
             if has_shoulders and has_hips:
-                if torso_angle < 48.0 or (is_head_above_shoulders and torso_angle < 55.0 and aspect_ratio < 1.35):
+                if torso_angle < 50.0 or aspect_ratio < 1.15:
                     log.info(
-                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: upright/seated posture, torso_angle=%.1f deg, head above shoulders) | DB Candidate: NO",
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: upright posture, torso_angle=%.1f deg, aspect=%.2f) | DB Candidate: NO",
+                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle, aspect_ratio
+                    )
+                    continue
+                if is_head_above_shoulders and torso_angle < 60.0:
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: head clearly above shoulders, torso_angle=%.1f deg) | DB Candidate: NO",
                         source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle
                     )
                     continue
 
+                # Check supporting lower extremities (knees/ankles beneath hips)
+                la, ra = kp[15], kp[16]
+                la_c, ra_c = float(kp_c[15]), float(kp_c[16])
+                if (la_c > 0.20 or ra_c > 0.20):
+                    hip_y = (lh[1] + rh[1]) / 2.0 if (lh_c > 0.20 and rh_c > 0.20) else (lh[1] if lh_c > 0.20 else rh[1])
+                    ankle_y = max(la[1] if la_c > 0.20 else 0, ra[1] if ra_c > 0.20 else 0)
+                    if ankle_y > hip_y + 0.25 * bh and aspect_ratio < 1.30:
+                        log.info(
+                            "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: supporting legs/ankles observed vertically beneath hips) | DB Candidate: NO",
+                            source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                        )
+                        continue
+
             # Check 4: Missing hips without verified horizontal posture
             if not has_hips:
-                shoulders_horizontal = (has_shoulders and abs(ls[0] - rs[0]) > 1.6 * abs(ls[1] - rs[1]))
-                if not (aspect_ratio >= 1.40 and not is_bottom_truncated and shoulders_horizontal):
+                shoulders_horizontal = (has_shoulders and abs(ls[0] - rs[0]) > 1.8 * abs(ls[1] - rs[1]))
+                if not (aspect_ratio >= 1.50 and not is_bottom_truncated and shoulders_horizontal):
                     log.info(
                         "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: missing hips and posture not verified horizontal) | DB Candidate: NO",
                         source_tag, frame_idx, conf * 100, x1, y1, x2, y2
                     )
                     continue
 
-            # Candidate fall evaluation
+            # Candidate fall evaluation: MUST satisfy BOTH horizontal torso angle and wide prone aspect ratio
             is_candidate = False
-            if has_shoulders and has_hips and torso_angle >= s.fall_torso_angle_min_deg:
-                is_candidate = True
-            elif aspect_ratio >= 1.40 and not is_bottom_truncated:
+            if has_shoulders and has_hips:
+                if torso_angle >= s.fall_torso_angle_min_deg and aspect_ratio >= 1.20:
+                    if not (is_head_above_shoulders and torso_angle < 65.0):
+                        is_candidate = True
+            elif not has_hips and aspect_ratio >= 1.50 and not is_bottom_truncated:
                 is_candidate = True
 
             if is_candidate:
@@ -687,6 +708,18 @@ def get_polygon_pixel_points(polygon_norm: list[tuple[float, float]], w_img: int
     return np.array(pts, dtype=np.int32)
 
 
+def _calc_bbox_iou(box1: tuple, box2: tuple) -> float:
+    xA = max(box1[0], box2[0])
+    yA = max(box1[1], box2[1])
+    xB = min(box1[2], box2[2])
+    yB = min(box1[3], box2[3])
+    inter = max(0.0, xB - xA) * max(0.0, yB - yA)
+    area1 = max(0.0, box1[2] - box1[0]) * max(0.0, box1[3] - box1[1])
+    area2 = max(0.0, box2[2] - box2[0]) * max(0.0, box2[3] - box2[1])
+    union = area1 + area2 - inter
+    return inter / union if union > 0 else 0.0
+
+
 def is_point_inside_polygon(pt: tuple[float, float], poly_pts: np.ndarray) -> bool:
     dist = cv2.pointPolygonTest(poly_pts, (float(pt[0]), float(pt[1])), False)
     return dist >= 0
@@ -711,7 +744,15 @@ def update_person_trajectories_and_zones(
     zone_events: list[ThreatEvent] = []
     loiter_events: list[ThreatEvent] = []
 
-    poly_pts = get_polygon_pixel_points(s.restricted_polygon, w_img, h_img)
+    # Use camera-specific interactive custom polygon if configured, otherwise fallback to default settings polygon
+    active_polygon = tracker_state.get("custom_polygon")
+    if active_polygon is None:
+        active_polygon = s.restricted_polygon
+    if not active_polygon or len(active_polygon) < 3:
+        # Zone explicitly cleared; no zone intrusion checks
+        return [], []
+
+    poly_pts = get_polygon_pixel_points(active_polygon, w_img, h_img)
     tracks = tracker_state.setdefault("tracks", [])
     next_track_id = tracker_state.setdefault("next_track_id", 1)
 
@@ -725,6 +766,7 @@ def update_person_trajectories_and_zones(
 
     updated_tracks = []
     used_indices = set()
+    effective_max_dist = max(max_match_dist_px, 0.18 * max(w_img, h_img))
 
     for track in tracks:
         best_dist = float("inf")
@@ -733,7 +775,8 @@ def update_person_trajectories_and_zones(
             if i in used_indices:
                 continue
             dist = math.hypot(item["cx"] - track["cx"], item["cy"] - track["cy"])
-            if dist < best_dist and dist < max_match_dist_px:
+            iou = _calc_bbox_iou(track.get("bbox", (0, 0, 0, 0)), item["det"].bbox)
+            if (dist < effective_max_dist or iou > 0.20) and dist < best_dist:
                 best_dist = dist
                 best_idx = i
 
@@ -920,26 +963,30 @@ def draw_security_hud(
 
     # 1. Draw Configurable Restricted Security Polygon Zone
     if draw_zone and s.restricted_zone_enabled:
-        poly_pts = get_polygon_pixel_points(s.restricted_polygon, w_img, h_img)
+        active_polygon = tracker_state.get("custom_polygon") if tracker_state else None
+        if active_polygon is None:
+            active_polygon = s.restricted_polygon
+        if active_polygon and len(active_polygon) >= 3:
+            poly_pts = get_polygon_pixel_points(active_polygon, w_img, h_img)
 
-        overlay = canvas.copy()
-        cv2.fillPoly(overlay, [poly_pts], (0, 0, 160))
-        cv2.addWeighted(overlay, 0.12, canvas, 0.88, 0, canvas)
-        cv2.polylines(canvas, [poly_pts], isClosed=True, color=(0, 180, 255), thickness=2, lineType=cv2.LINE_AA)
+            overlay = canvas.copy()
+            cv2.fillPoly(overlay, [poly_pts], (0, 0, 160))
+            cv2.addWeighted(overlay, 0.12, canvas, 0.88, 0, canvas)
+            cv2.polylines(canvas, [poly_pts], isClosed=True, color=(0, 180, 255), thickness=2, lineType=cv2.LINE_AA)
 
-        for pt in poly_pts:
-            cv2.circle(canvas, (int(pt[0]), int(pt[1])), 4, (0, 220, 255), -1, cv2.LINE_AA)
+            for pt in poly_pts:
+                cv2.circle(canvas, (int(pt[0]), int(pt[1])), 4, (0, 220, 255), -1, cv2.LINE_AA)
 
-        min_x = int(np.min(poly_pts[:, 0]))
-        min_y = int(np.min(poly_pts[:, 1]))
-        tag_text = "RESTRICTED SECURITY ZONE (POLYGON)"
-        (tw, th), _ = cv2.getTextSize(tag_text, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
-        cv2.rectangle(canvas, (min_x, max(min_y - th - 8, 0)), (min_x + tw + 10, max(min_y, th + 8)), (0, 160, 255), -1)
-        cv2.putText(
-            canvas, tag_text,
-            (min_x + 5, max(min_y - 4, th + 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42,
-            (0, 0, 0), 1, cv2.LINE_AA
-        )
+            min_x = int(np.min(poly_pts[:, 0]))
+            min_y = int(np.min(poly_pts[:, 1]))
+            tag_text = "RESTRICTED SECURITY ZONE (POLYGON)"
+            (tw, th), _ = cv2.getTextSize(tag_text, cv2.FONT_HERSHEY_SIMPLEX, 0.42, 1)
+            cv2.rectangle(canvas, (min_x, max(min_y - th - 8, 0)), (min_x + tw + 10, max(min_y, th + 8)), (0, 160, 255), -1)
+            cv2.putText(
+                canvas, tag_text,
+                (min_x + 5, max(min_y - 4, th + 4)), cv2.FONT_HERSHEY_SIMPLEX, 0.42,
+                (0, 0, 0), 1, cv2.LINE_AA
+            )
 
     # 2. Draw Trajectory Lines for Active Tracks
     if tracker_state and "tracks" in tracker_state:
