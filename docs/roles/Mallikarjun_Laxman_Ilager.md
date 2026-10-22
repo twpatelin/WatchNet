@@ -40,3 +40,4 @@
 - **2026-10-16 (Phase 4: Development and Implementation):** Added inline clockwise rotate button (0--> 90--> 180--> 270-) cleanly onto every Live Monitoring camera card header.
 - **2026-10-17 (Phase 4: Development and Implementation):** Polished WatchNet branding header, card shadows, and responsive grid spacing across all five dashboard pages.
 - **2026-10-19 (Phase 4: Development and Implementation):** Expanded LiveMonitor UI card grid cleanly displaying configured slots 1-5 with standby state and camera edit triggers.
+- **2026-10-22 (Phase 4: Development and Implementation):** Updated WATCHNET-CAM-01 UI card badges explicitly marking PERSON ONLY alongside Tracking & Cooldown Active.

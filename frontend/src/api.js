@@ -77,8 +77,8 @@ export const updateCamera = (camName, cfg) =>
 export const updateCameraZone = (camName, polygon) =>
   api.put(`/live/cameras/${camName}/zone`, { polygon }).then(r => r.data);
 
-export const testCamera = (camName) =>
-  api.post(`/live/cameras/${camName}/test`).then(r => r.data);
+export const testCamera = (camName, url) =>
+  api.post(`/live/cameras/${camName}/test`, url ? { url } : {}).then(r => r.data);
 
 export const startCamera = (camName, sourceUrl) =>
   api.post(`/live/cameras/${camName}/start`, { source_url: sourceUrl }).then(r => r.data);

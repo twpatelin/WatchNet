@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   AlertTriangle, CheckCircle, Activity, Video,
-  TrendingUp, Eye, Clock, RefreshCw, ShieldCheck, Flame, UserCheck, AlertOctagon, Info
+  TrendingUp, Eye, Clock, RefreshCw, ShieldCheck, Flame, UserCheck, AlertOctagon, Info,
+  Camera, Wifi, WifiOff, MapPin, ChevronRight, Shield
 } from 'lucide-react';
 import * as API from '../api.js';
 import { thumbnailUrl } from '../api.js';
@@ -122,6 +123,7 @@ function formatDate(iso) {
 export default function Dashboard({ onNavigate }) {
   const [stats, setStats] = useState(null);
   const [recent, setRecent] = useState([]);
+  const [cameras, setCameras] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [backendOk, setBackendOk] = useState(null);
@@ -129,12 +131,14 @@ export default function Dashboard({ onNavigate }) {
   const refresh = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      const [s, inc] = await Promise.all([
+      const [s, inc, cams] = await Promise.all([
         API.getStats(),
         API.listIncidents({ limit: 10, offset: 0 }),
+        API.listCameras().catch(() => []),
       ]);
       setStats(s);
       setRecent(inc.items || []);
+      setCameras(Array.isArray(cams) ? cams : []);
       setBackendOk(true);
     } catch (err) {
       setError('Cannot connect to WatchNet backend. Make sure it is running on port 8000.');
@@ -158,22 +162,41 @@ export default function Dashboard({ onNavigate }) {
     );
   }
 
+  const onlineCamsCount = cameras.filter(c => c.running && c.connected).length;
+  const configuredCamsCount = cameras.filter(c => c.source_url || c.source_type === 'webcam_push').length;
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white">Security Dashboard</h2>
-          <p className="text-slate-400 text-sm mt-1">Real-time surveillance overview</p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-2xl font-bold text-white">Smart Home Security Dashboard</h2>
+            <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-semibold flex items-center gap-1.5">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              SYSTEM ARMED
+            </span>
+          </div>
+          <p className="text-slate-400 text-sm mt-1">
+            Real-time multi-camera CCTV monitoring &amp; automated AI emergency alerts
+          </p>
         </div>
-        <button
-          onClick={refresh}
-          disabled={loading}
-          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white border border-slate-700 rounded-lg px-3 py-2"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => onNavigate('live')}
+            className="btn-primary flex items-center gap-1.5 text-xs px-3.5 py-2 bg-blue-600 hover:bg-blue-500 rounded-lg text-white font-medium"
+          >
+            <Camera size={14} /> Open Live Monitoring
+          </button>
+          <button
+            onClick={refresh}
+            disabled={loading}
+            className="flex items-center gap-2 text-sm text-slate-400 hover:text-white border border-slate-700 rounded-lg px-3 py-2"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Active Capabilities Banner */}
@@ -182,7 +205,7 @@ export default function Dashboard({ onNavigate }) {
           <div className="flex items-center gap-2.5">
             <ShieldCheck size={20} className="text-emerald-400" />
             <h3 className="text-base font-semibold text-white">
-              Demonstration Threat Detection Engine — 3 Core Active Capabilities
+              Smart Home Threat Detection Engine — 3 Core Active Capabilities
             </h3>
           </div>
           <span className="text-xs bg-emerald-500/20 text-emerald-300 font-medium px-2.5 py-1 rounded-full border border-emerald-500/30">
@@ -203,7 +226,7 @@ export default function Dashboard({ onNavigate }) {
             </div>
             <p className="text-xs text-slate-300 font-medium">YOLOv8n Pedestrian + Convex Polygon</p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Spatial centroid tracking detects unauthorized human entry across defined OpenCV perimeter polygon boundaries.
+              Centroid tracking evaluates person foot position against interactive OpenCV perimeter polygon. Frame #0 false alerts eliminated.
             </p>
           </div>
 
@@ -219,7 +242,7 @@ export default function Dashboard({ onNavigate }) {
             </div>
             <p className="text-xs text-slate-300 font-medium">YOLOv8-Pose 17-Keypoint Posture</p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Torso inclination &gt;= 58°, aspect ratio &gt;= 1.40, bottom truncation rejection (filters desk sitting), &amp; 2-frame confirmation.
+              Torso angle &gt;= 58°, prone aspect ratio &gt;= 1.15, bottom-crop desk sitting rejection, &amp; multi-frame temporal confirmation.
             </p>
           </div>
 
@@ -233,9 +256,9 @@ export default function Dashboard({ onNavigate }) {
                 ACTIVE
               </span>
             </div>
-            <p className="text-xs text-slate-300 font-medium">Fine-tuned YOLOv8n Flame Classifier</p>
+            <p className="text-xs text-slate-300 font-medium">Dedicated YOLOv8n Flame Classifier</p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Direct neural flame detection (&gt;= 45% conf). Smoke, weapons, and fighting are disabled to guarantee zero false alerts.
+              Fine-tuned neural flame detection (&gt;= 45% conf). Zero false alerts on normal indoor scenes; smoke and weapons disabled for demo stability.
             </p>
           </div>
         </div>
@@ -243,8 +266,76 @@ export default function Dashboard({ onNavigate }) {
         <div className="mt-3.5 flex items-center gap-2 text-[11px] text-slate-400 bg-slate-900/40 px-3 py-2 rounded-md border border-slate-800">
           <Info size={13} className="text-slate-400 flex-shrink-0" />
           <span>
-            <strong>Demo Stability Mode:</strong> Secondary threat categories (smoke plumes, firearms, knives, and violence) are disabled to prevent false positives and maximize real-time inference speed.
+            <strong>Smart Home Stability:</strong> Dedicated models run locally on your laptop without cloud latency. Unsupported categories (weapons, smoke plumes, violence) are cleanly disabled to ensure zero false positives.
           </span>
+        </div>
+      </div>
+
+      {/* CCTV Channels Matrix */}
+      <div className="bg-surface border border-slate-700 rounded-xl p-5 shadow-lg">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-base font-semibold text-white flex items-center gap-2">
+              <Camera size={18} className="text-accent" />
+              Smart Home CCTV Channels
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {onlineCamsCount} of {cameras.length} camera feeds streaming live &nbsp;·&nbsp; {configuredCamsCount} cameras configured
+            </p>
+          </div>
+          <button
+            onClick={() => onNavigate('live')}
+            className="text-xs text-accent hover:underline flex items-center gap-1"
+          >
+            Manage Channels &amp; Zones <ChevronRight size={14} />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {cameras.map(cam => {
+            const isLive = cam.running && cam.connected;
+            const isConnecting = cam.running && !cam.connected;
+            const hasZone = cam.restricted_zone && Array.isArray(cam.restricted_zone) && cam.restricted_zone.length >= 3;
+
+            return (
+              <div
+                key={cam.id || cam.name}
+                onClick={() => onNavigate('live')}
+                className="bg-slate-800/80 hover:bg-slate-800 border border-slate-700 hover:border-slate-600 rounded-lg p-3 cursor-pointer transition flex flex-col justify-between space-y-2.5"
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-semibold text-xs text-slate-200 truncate">{cam.name}</span>
+                    {isLive ? (
+                      <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse" title="Streaming Live" />
+                    ) : isConnecting ? (
+                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-spin" title="Connecting" />
+                    ) : (
+                      <span className="w-2 h-2 rounded-full bg-slate-600" title="Standby" />
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate">
+                    {cam.location || (cam.source_type === 'webcam_push' ? 'Laptop Webcam' : 'Phone Stream')}
+                  </p>
+                </div>
+
+                <div className="space-y-1 pt-1 border-t border-slate-700/60 text-[10px]">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Status</span>
+                    <span className={isLive ? 'text-green-400 font-semibold' : isConnecting ? 'text-amber-400 font-medium' : 'text-slate-400'}>
+                      {isLive ? `Live (${cam.fps || 0} fps)` : isConnecting ? 'Connecting…' : 'Standby'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Zone</span>
+                    <span className={hasZone ? 'text-amber-300 font-medium' : 'text-slate-500'}>
+                      {hasZone ? '🛡️ Protected' : 'Not Configured'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 

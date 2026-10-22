@@ -207,16 +207,16 @@ function SetupBanner({ dbCameras }) {
   if (!allUnconfigured) return null;
 
   return (
-    <div className="rounded-xl border border-yellow-600/40 bg-yellow-950/20 p-4 text-sm text-yellow-200">
-      <div className="flex items-center gap-2 font-semibold text-yellow-300 mb-1.5">
-        <ShieldAlert size={16} /> Quick Camera Setup Checklist
+    <div className="rounded-xl border border-blue-600/40 bg-blue-950/20 p-4 text-sm text-blue-200">
+      <div className="flex items-center gap-2 font-semibold text-blue-300 mb-1.5">
+        <ShieldAlert size={16} /> Smart Home CCTV Phone Setup (WebCap / IP Webcam)
       </div>
-      <ol className="list-decimal list-inside space-y-1 text-xs text-yellow-200/90 leading-relaxed">
-        <li><strong>Laptop Webcam (CAM-05):</strong> Ready immediately. Click <strong>Start</strong> on the CAM-05 card and grant browser permission.</li>
-        <li><strong>Android Phones (CAM-01 to 04):</strong> Install <strong>IP Webcam</strong> (by Pavel Khlebovich) from Google Play.</li>
+      <ol className="list-decimal list-inside space-y-1 text-xs text-blue-200/90 leading-relaxed">
+        <li><strong>Laptop Webcam (CAM-05):</strong> Ready immediately. Click <strong>Start</strong> on CAM-05 and grant browser permission.</li>
+        <li><strong>Android Phones (CAM-01 to 04):</strong> Launch <strong>WebCap</strong> (or <strong>IP Webcam</strong>) on your Android phone.</li>
         <li>Connect laptop and all phones to the same mobile hotspot / Wi-Fi network.</li>
-        <li>In IP Webcam, tap <strong>Start server</strong>. Note the displayed IP (e.g. <code>http://192.168.43.120:8080</code>).</li>
-        <li>Click ⚙️ on the phone camera card, paste <code>http://&lt;phone-ip&gt;:8080/video</code>, click <strong>Test Connection</strong>, then <strong>Save &amp; Start</strong>.</li>
+        <li>In WebCap / IP Webcam, start the camera server. Note the displayed URL (e.g. <code>http://192.168.43.120:8080</code>).</li>
+        <li>Click ⚙️ on the camera card, enter the URL, click <strong>Test Connection</strong> (WatchNet auto-detects WebCap's MJPEG stream!), and click <strong>Save</strong>.</li>
       </ol>
     </div>
   );
@@ -258,10 +258,16 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
   const [events, setEvents] = useState([]);
   const [showConfig, setShowConfig] = useState(false);
   const [sourceUrl, setSourceUrl] = useState(dbCamera.source_url ?? '');
+  const [location, setLocation] = useState(dbCamera.location ?? '');
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [useStream, setUseStream] = useState(true);
+
+  useEffect(() => {
+    if (dbCamera.source_url !== undefined) setSourceUrl(dbCamera.source_url || '');
+    if (dbCamera.location !== undefined) setLocation(dbCamera.location || '');
+  }, [dbCamera.source_url, dbCamera.location]);
 
   // Restricted Zone Interactive State
   const savedZone = dbCamera.restricted_zone || null;
@@ -526,8 +532,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
     setTesting(true);
     setTestResult(null);
     try {
-      await API.updateCamera(camMeta.name, { source_url: sourceUrl });
-      const res = await API.testCamera(camMeta.name);
+      const res = await API.testCamera(camMeta.name, sourceUrl);
       setTestResult(res);
       if (res.active_url && res.active_url !== sourceUrl) {
         setSourceUrl(res.active_url);
@@ -541,7 +546,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
   const handleSaveUrl = async () => {
     try {
-      await API.updateCamera(camMeta.name, { source_url: sourceUrl });
+      await API.updateCamera(camMeta.name, { source_url: sourceUrl, location: location });
       setShowConfig(false);
       setTestResult(null);
       onRefresh();
@@ -617,8 +622,15 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         <div className="flex items-center gap-2">
           <Camera size={16} className={isLive ? 'text-green-400' : 'text-slate-400'} />
           <div>
-            <p className="text-slate-100 text-sm font-semibold tracking-wide leading-none">{camMeta.name}</p>
-            <p className="text-slate-400 text-xs mt-0.5">{camMeta.label}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="text-slate-100 text-sm font-semibold tracking-wide leading-none">{camMeta.name}</p>
+              {location && (
+                <span className="text-[10px] bg-blue-900/40 text-blue-300 border border-blue-700/50 px-1.5 py-0.5 rounded font-medium">
+                  {location}
+                </span>
+              )}
+            </div>
+            <p className="text-slate-400 text-xs mt-0.5">{location || camMeta.label}</p>
           </div>
         </div>
         <div className="flex items-center gap-2.5">
@@ -638,19 +650,42 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
       {/* Stream Config Drawer */}
       {showConfig && !isWebcam && (
         <div className="px-3.5 py-3 border-b border-slate-700/80 bg-slate-950/70 space-y-2.5 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div>
+              <label className="block text-slate-300 font-medium mb-1">
+                Room / Location Name
+              </label>
+              <input
+                type="text"
+                className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs focus:outline-none focus:border-accent"
+                placeholder="e.g. Living Room, Front Porch"
+                value={location}
+                onChange={e => setLocation(e.target.value)}
+              />
+            </div>
+            <div>
+              <label className="block text-slate-300 font-medium mb-1">
+                Stream Protocol / Format
+              </label>
+              <div className="text-slate-400 bg-slate-800/80 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs">
+                {testResult?.format ? `✓ ${testResult.format}` : 'WebCap / MJPEG / RTSP (Auto)'}
+              </div>
+            </div>
+          </div>
+
           <div>
             <label className="block text-slate-300 font-medium mb-1">
-              Stream URL <span className="text-slate-500">(from IP Webcam app)</span>
+              Stream URL <span className="text-slate-500">(WebCap or IP Webcam on phone)</span>
             </label>
             <input
               type="text"
               className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono text-xs focus:outline-none focus:border-accent"
-              placeholder="http://192.168.43.120:8080/video"
+              placeholder="http://192.168.43.120:8080/video or http://192.168.43.120:8080"
               value={sourceUrl}
               onChange={e => { setSourceUrl(e.target.value); setTestResult(null); }}
             />
             <p className="text-slate-500 text-[11px] mt-1">
-              Supported endpoints: <code>/video</code> (MJPEG) or <code>/videofeed</code>
+              Paste the exact URL from WebCap or IP Webcam. Webpage URLs, <code>/video</code>, and RTSP are auto-resolved!
             </p>
           </div>
 
@@ -663,22 +698,27 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               {testing ? <Loader size={12} className="animate-spin" /> : <Eye size={12} />}
               {testing ? 'Testing…' : 'Test Connection'}
             </button>
-            <button onClick={handleSaveUrl} className="btn-primary text-xs px-3 py-1">Save</button>
+            <button onClick={handleSaveUrl} className="btn-primary text-xs px-3 py-1">Save Configuration</button>
             <button onClick={() => setShowConfig(false)} className="btn-secondary text-xs px-3 py-1">Cancel</button>
           </div>
 
           {testResult && (
-            <div className={`p-2 rounded-lg text-xs flex items-start gap-1.5 border ${
+            <div className={`p-2.5 rounded-lg text-xs flex items-start gap-2 border ${
               testResult.ok ? 'bg-green-950/40 text-green-300 border-green-800/40' : 'bg-red-950/40 text-red-300 border-red-800/40'
             }`}>
               {testResult.ok ? (
                 <>
-                  <CheckCircle size={13} className="shrink-0 mt-0.5 text-green-400" />
-                  <span>Stream verified! Resolution: {testResult.resolution?.[0]}x{testResult.resolution?.[1]} px</span>
+                  <CheckCircle size={15} className="shrink-0 mt-0.5 text-green-400" />
+                  <div>
+                    <p className="font-semibold text-green-300">{testResult.message || 'Stream verified successfully!'}</p>
+                    <p className="text-[11px] text-green-400/80 mt-0.5">
+                      Format: {testResult.format || 'Live MJPEG'} &nbsp;·&nbsp; Resolution: {testResult.resolution?.[0]}×{testResult.resolution?.[1]} px
+                    </p>
+                  </div>
                 </>
               ) : (
                 <>
-                  <XCircle size={13} className="shrink-0 mt-0.5 text-red-400" />
+                  <XCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
                   <span>{testResult.error}</span>
                 </>
               )}
@@ -1120,7 +1160,7 @@ function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
   );
 }
 
-// ─── IP Webcam Setup & Hotspot Guide ────────────────────────────────────────
+// ─── WebCap & Android IP Camera Setup Guide ────────────────────────────────
 function IPWebcamGuide() {
   const [open, setOpen] = useState(false);
   return (
@@ -1131,7 +1171,7 @@ function IPWebcamGuide() {
       >
         <span className="text-sm font-semibold text-slate-200 flex items-center gap-2">
           <Settings size={15} className="text-accent" />
-          Android IP Webcam &amp; Mobile Hotspot Configuration Guide
+          Android Phone Camera Integration (WebCap / IP Webcam) &amp; Hotspot Guide
         </span>
         <span className="text-slate-400 text-xs font-medium">{open ? 'Hide Guide ▲' : 'Show Guide ▼'}</span>
       </button>
@@ -1140,43 +1180,39 @@ function IPWebcamGuide() {
         <div className="px-4 pb-5 text-xs text-slate-300 space-y-4 border-t border-slate-800 pt-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 1: Network Architecture (No Router Required)</p>
+              <p className="font-semibold text-slate-100">Step 1: Network Connection (Local Wi-Fi or Hotspot)</p>
               <p className="text-slate-400 leading-relaxed">
-                Turn on the <strong>Mobile Hotspot</strong> on Android Phone 1. Connect the Windows laptop and Phones 2, 3, and 4 to Phone 1's hotspot. All devices will be assigned IP addresses on the same subnet (typically <code>192.168.43.x</code>).
+                Turn on the <strong>Mobile Hotspot</strong> on one phone or connect all phones and the laptop to the same Wi-Fi router. All devices receive local IP addresses on the same subnet (e.g. <code>192.168.43.x</code> or <code>192.168.1.x</code>).
               </p>
             </div>
 
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 2: Install IP Webcam on Each Phone</p>
+              <p className="font-semibold text-slate-100">Step 2: Start Camera Stream in WebCap</p>
               <p className="text-slate-400 leading-relaxed">
-                Download the free <strong>IP Webcam</strong> app (by Pavel Khlebovich) from Google Play Store on all four Android phones.
+                Open <strong>WebCap</strong> (or <strong>IP Webcam</strong>) on each Android phone and start broadcasting. The phone will display its streaming URL (e.g. <code>http://192.168.43.123:8080</code>).
               </p>
             </div>
 
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 3: Start the Camera Server</p>
+              <p className="font-semibold text-slate-100">Step 3: Test and Auto-Detect Stream in WatchNet</p>
               <p className="text-slate-400 leading-relaxed">
-                Open IP Webcam on each phone, scroll to the bottom, and tap <strong>Start server</strong>. The camera viewfinder will open and display an IP address on screen (e.g. <code>http://192.168.43.123:8080</code>).
+                Click ⚙️ on the corresponding camera card. Paste the URL shown on the phone. Click <strong>Test Connection</strong>. WatchNet automatically probes the phone, parses WebCap's video stream, and verifies connectivity.
               </p>
             </div>
 
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 4: Enter the Stream URL into WatchNet</p>
+              <p className="font-semibold text-slate-100">Step 4: Save &amp; Start Live Monitoring</p>
               <p className="text-slate-400 leading-relaxed">
-                Click ⚙️ on the corresponding camera card in WatchNet. Enter <code>http://&lt;phone-ip&gt;:8080/video</code>. Click <strong>Test Connection</strong>. When verified, click <strong>Save</strong> and <strong>Start Monitoring</strong>.
+                Optionally name your room/location (e.g. "Living Room", "Front Door"). Click <strong>Save Configuration</strong>, then click <strong>Start</strong> to begin real-time surveillance and AI threat detection.
               </p>
             </div>
           </div>
 
-          <div className="rounded-lg border border-amber-800/40 bg-amber-950/20 p-3 text-amber-200">
-            <p className="font-bold mb-1">Important: Phone 1 Hotspot Client Isolation Workaround</p>
+          <div className="rounded-lg border border-blue-800/40 bg-blue-950/20 p-3 text-blue-200">
+            <p className="font-bold mb-1">Android Hotspot Tip (Client Isolation Avoidance):</p>
             <p className="text-slate-300 leading-relaxed">
-              On some Android versions, the phone providing the mobile hotspot blocks direct incoming network traffic from its connected clients to itself. If the laptop can reach Phones 2, 3, and 4, but cannot reach Phone 1's IP Webcam stream:
+              If Phone 1 provides the mobile hotspot, some Android security versions restrict the laptop from accessing Phone 1 directly while allowing access to Phones 2, 3, and 4. If this happens, use a non-camera phone (or Wi-Fi router) to host the hotspot so the laptop and all camera phones are regular Wi-Fi clients.
             </p>
-            <ul className="list-disc list-inside mt-1.5 space-y-1 text-slate-300">
-              <li><strong>Workaround A (Recommended):</strong> Use Phone 2 to host the hotspot so that Phone 1 and the Laptop are both Wi-Fi clients on the same subnet.</li>
-              <li><strong>Workaround B:</strong> Connect Phone 1 to the laptop via USB and run <code>adb forward tcp:8080 tcp:8080</code> to forward the stream via localhost.</li>
-            </ul>
           </div>
         </div>
       )}
