@@ -134,7 +134,7 @@ def init_db(db_path: Path) -> None:
                OR (threat_type = 'person_detected' AND confidence < 0.50)
                OR (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-05')
                OR (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-01')
-               OR id IN (104, 105, 106, 117, 118, 119, 121)
+               OR id IN (104, 105, 106, 117, 118, 119, 120, 121, 122, 126, 128, 129)
         """)
         conn.execute("""
             UPDATE incidents
@@ -145,7 +145,7 @@ def init_db(db_path: Path) -> None:
               AND id != 110
               AND NOT (threat_type = 'person_detected' AND confidence < 0.50)
               AND NOT (threat_type = 'zone_intrusion' AND camera_name IN ('WATCHNET-CAM-05', 'WATCHNET-CAM-01'))
-              AND id NOT IN (104, 105, 106, 117, 118, 119, 121)
+              AND id NOT IN (104, 105, 106, 117, 118, 119, 120, 121, 122, 126, 128, 129)
         """)
 
 
