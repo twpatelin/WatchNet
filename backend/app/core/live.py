@@ -93,6 +93,12 @@ class CameraStatus:
     # Latest cached threat events & detections
     cached_threats: list[ThreatEvent] = field(default_factory=list)
     cached_detections: list[Detection] = field(default_factory=list)
+    # Diagnostic health metrics
+    inference_running: bool = False
+    inference_error: Optional[str] = None
+    last_inference_ts: float = 0.0
+    total_detections_count: int = 0
+    last_incident: Optional[dict] = None
 
 
 _cameras: dict[str, CameraStatus] = {}
@@ -157,10 +163,15 @@ def _process_frame_ai(
     # 1. Run raw YOLO detection
     raw_detections = detect_frame(frame_bgr, conf=s.yolo_conf)
 
-    # 2. Run WatchNet Threat Engine
+    # 2. Run WatchNet Threat Engine with camera-specific roles:
+    #    Camera 1: Person presence only
+    #    Cameras 2-4 (and 5): Zone Intrusion, Fall Detection, Fire Detection
+    is_cam1 = (status.cam_id == "CAM01" or "CAM-01" in status.name or "CAM01" in status.name)
     threat_events, normal_objects = analyze_frame_threats(
         frame_bgr, raw_detections, ts_sec, status.tracker_state,
-        source_tag=status.name, frame_idx=frame_idx
+        source_tag=status.name, frame_idx=frame_idx,
+        camera_id=status.cam_id,
+        camera_role="person_only" if is_cam1 else "threats",
     )
 
     if threat_events:
@@ -176,7 +187,9 @@ def _process_frame_ai(
     # 3. Render Annotated Security HUD Frame
     annotated_frame = draw_security_hud(
         frame_bgr, normal_objects, threat_events,
-        draw_zone=s.restricted_zone_enabled, tracker_state=status.tracker_state
+        draw_zone=s.restricted_zone_enabled and not is_cam1,
+        tracker_state=status.tracker_state,
+        is_cam1=is_cam1
     )
     ok, buf = cv2.imencode(".jpg", annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 75])
     annotated_jpeg = bytes(buf) if ok else get_standby_jpeg()
@@ -212,6 +225,11 @@ def _process_frame_ai(
         cv2.imwrite(str(evidence_abs), annotated_frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
         save_thumbnail(frame_bgr, thumb_abs)
 
+        # Verify evidence image exists on disk before inserting DB record
+        if not evidence_abs.exists() or evidence_abs.stat().st_size == 0:
+            log.error("[%s] Evidence image write verification failed: %s", status.name, evidence_abs)
+            continue
+
         x1, y1, x2, y2 = ev.bbox
 
         # Store incident in SQLite DB
@@ -220,8 +238,8 @@ def _process_frame_ai(
                 """INSERT INTO incidents
                    (camera_name, threat_type, severity, confidence,
                     frame_number, timestamp_sec, evidence_path, thumbnail_path,
-                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes, source)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'live')""",
+                    bbox_x1, bbox_y1, bbox_x2, bbox_y2, notes, source, is_operational, provenance)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'live', 1, 'operational')""",
                 (
                     status.name, ev.threat_type, ev.severity,
                     round(ev.confidence, 4), frame_idx, round(ts_sec, 2),
@@ -255,6 +273,14 @@ def _process_frame_ai(
             "ALERT [%s] %s (sev=%s conf=%.0f%%) id=%d",
             status.name, ev.label, ev.severity, ev.confidence * 100, incident_id
         )
+
+    # Update diagnostic health telemetry
+    status.inference_running = True
+    status.inference_error = None
+    status.last_inference_ts = time.time()
+    if new_events:
+        status.total_detections_count += len(new_events)
+        status.last_incident = new_events[-1]
 
     return new_events, annotated_jpeg
 
@@ -414,11 +440,17 @@ class RtspWorker(threading.Thread):
     def _capture_loop(self, cap: cv2.VideoCapture) -> None:
         """Dedicated high-speed frame ingestion loop to prevent buffer lag."""
         s = self.status
+        consecutive_failures = 0
         while s.running and self._capture_active:
             ok, frame = cap.read()
             if not ok or frame is None or frame.size == 0:
-                log.warning("[%s] Frame read failed or stream ended", s.cam_id)
-                break
+                consecutive_failures += 1
+                if consecutive_failures >= 25:
+                    log.warning("[%s] Frame read failed %d times consecutively, stream ended", s.cam_id, consecutive_failures)
+                    break
+                time.sleep(0.04)
+                continue
+            consecutive_failures = 0
             with self._raw_frame_lock:
                 self._raw_frame = frame
             s.frame_count += 1
@@ -531,11 +563,13 @@ class RtspWorker(threading.Thread):
                             log.error("[%s] AI detection error: %s", s.cam_id, exc)
                     else:
                         # Quick HUD overlay using cached detections for smooth display
+                        is_cam1_worker = (s.cam_id == "CAM01" or "CAM-01" in s.name or "CAM01" in s.name)
                         if s.cached_threats or s.cached_detections:
                             annotated = draw_security_hud(
                                 frame, s.cached_detections, s.cached_threats,
-                                draw_zone=get_settings().restricted_zone_enabled,
-                                tracker_state=s.tracker_state
+                                draw_zone=get_settings().restricted_zone_enabled and not is_cam1_worker,
+                                tracker_state=s.tracker_state,
+                                is_cam1=is_cam1_worker,
                             )
                             ok_e, buf = cv2.imencode(".jpg", annotated, [cv2.IMWRITE_JPEG_QUALITY, 72])
                             if ok_e:
@@ -608,6 +642,11 @@ def get_all_cameras() -> list[dict]:
                 "error": st.error,
                 "fps": st.fps_actual,
                 "frame_count": st.frame_count,
+                "inference_status": "running" if st.inference_running else ("error" if st.inference_error else ("running" if st.running else "idle")),
+                "inference_error": st.inference_error,
+                "last_inference_ts": st.last_inference_ts,
+                "total_detections_count": st.total_detections_count,
+                "last_incident": st.last_incident,
             }
             for st in _cameras.values()
         ]
@@ -624,7 +663,8 @@ def start_camera(
     with _cameras_lock:
         existing = _cameras.get(cam_id)
         if existing and existing.running:
-            return {"ok": False, "error": "Camera already running"}
+            existing.running = False
+            time.sleep(0.08)
 
         norm_poly = None
         if restricted_polygon and len(restricted_polygon) >= 3:

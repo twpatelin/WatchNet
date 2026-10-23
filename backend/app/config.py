@@ -59,8 +59,9 @@ class Settings(BaseSettings):
         "motorcycle":   "vehicle",
     }
 
-    # Which incident categories generate verified security alerts (3 Core Demo Capabilities)
+    # Which incident categories generate verified security alerts (Camera 1: person_detected; Cameras 2-4: zone_intrusion, fall_detected, fire)
     alert_threat_types: list[str] = [
+        "person_detected",
         "zone_intrusion",
         "fall_detected",
         "fire",

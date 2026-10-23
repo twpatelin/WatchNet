@@ -45,92 +45,16 @@ def _run_pipeline_bg(video_id: int, video_path: Path, test_mode: Optional[str] =
         log.error("Background pipeline failed for video %d: %s", video_id, e)
 
 
-@router.post("/upload", status_code=status.HTTP_201_CREATED)
-async def upload_video(
-    file: UploadFile = File(...),
-    camera_name: str = Form(default="Main Camera"),
-    location: str = Form(default=""),
-    test_mode: str = Form(default="all"),
-    auto_process: bool = Form(default=True),
-    user: dict = Depends(get_current_user),
-):
+@router.post("/upload", status_code=status.HTTP_410_GONE)
+def upload_video(user: dict = Depends(get_current_user)):
     """
-    Upload a video file for processing.
-    The file is saved, a DB record is created, and processing starts in the background.
+    Video uploading has been removed from WatchNet.
+    Threat detection operates exclusively via configured live CCTV camera streams.
     """
-    s = get_settings()
-
-    # Validate test_mode
-    valid_modes = {"all", "fall_detected", "zone_intrusion", "fire"}
-    norm_test_mode = test_mode.lower().strip()
-    if norm_test_mode not in valid_modes:
-        norm_test_mode = "all"
-
-    # Validate extension
-    suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in ALLOWED_EXTENSIONS:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Unsupported file type '{suffix}'. Allowed: {', '.join(ALLOWED_EXTENSIONS)}",
-        )
-
-    # Save file
-    safe_name = _safe_filename(file.filename or "video")
-    dest_path = s.uploads_dir / safe_name
-    s.uploads_dir.mkdir(parents=True, exist_ok=True)
-
-    total_bytes = 0
-    with open(dest_path, "wb") as f:
-        while chunk := await file.read(1024 * 1024):  # 1 MB chunks
-            total_bytes += len(chunk)
-            if total_bytes > MAX_UPLOAD_MB * 1024 * 1024:
-                dest_path.unlink(missing_ok=True)
-                raise HTTPException(
-                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-                    detail=f"File exceeds {MAX_UPLOAD_MB} MB limit",
-                )
-            f.write(chunk)
-
-    # Ensure camera exists
-    with get_conn() as conn:
-        cam = conn.execute(
-            "SELECT id FROM cameras WHERE name=?", (camera_name,)
-        ).fetchone()
-        if cam is None:
-            conn.execute(
-                "INSERT INTO cameras (name, location, source_type) VALUES (?,?,?)",
-                (camera_name, location, "upload"),
-            )
-            cam_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-        else:
-            cam_id = cam["id"]
-
-        conn.execute(
-            """INSERT INTO videos (camera_id, filename, filepath, status, test_mode, uploaded_by)
-               VALUES (?,?,?,?,?,?)""",
-            (cam_id, file.filename, str(dest_path), "pending", norm_test_mode, user["id"]),
-        )
-        video_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-
-    log.info("Uploaded video %d (%s, test_mode=%s, %.1f MB)", video_id, file.filename, norm_test_mode, total_bytes / 1e6)
-
-    # Start background processing
-    if auto_process:
-        threading.Thread(
-            target=_run_pipeline_bg,
-            args=(video_id, dest_path, norm_test_mode),
-            daemon=True,
-        ).start()
-
-    return {
-        "video_id": video_id,
-        "filename": file.filename,
-        "size_bytes": total_bytes,
-        "test_mode": norm_test_mode,
-        "status": "processing" if auto_process else "pending",
-        "message": f"Video uploaded (Test Mode: {norm_test_mode}). Processing started in background." if auto_process
-                   else "Video uploaded. Call /process to start detection.",
-    }
+    raise HTTPException(
+        status_code=status.HTTP_410_GONE,
+        detail="Video upload feature has been removed. WatchNet operates exclusively via live CCTV camera feeds."
+    )
 
 
 @router.get("")

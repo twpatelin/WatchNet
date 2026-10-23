@@ -198,15 +198,26 @@ def _cam_id_from_name(name: str) -> str:
 # ─── Endpoints ──────────────────────────────────────────────────────────────
 
 @router.get("/cameras")
-def list_cameras(user: dict = Depends(get_current_user)):
-    """Return all five camera definitions with their live status overlay."""
+def list_cameras(
+    operational_only: bool = Query(True),
+    user: dict = Depends(get_current_user)
+):
+    """
+    Return operational camera definitions (CAM-01 through CAM-05) with their live status overlay.
+    Pass operational_only=False to inspect test fixtures or legacy configurations.
+    """
     _ensure_default_cameras()
     live_status = {c["cam_id"]: c for c in get_all_cameras()}
 
     with get_conn() as conn:
-        rows = conn.execute(
-            "SELECT * FROM cameras ORDER BY name"
-        ).fetchall()
+        if operational_only:
+            rows = conn.execute(
+                "SELECT * FROM cameras WHERE is_operational = 1 ORDER BY name"
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT * FROM cameras ORDER BY name"
+            ).fetchall()
 
     result = []
     for row in rows:
@@ -220,6 +231,10 @@ def list_cameras(user: dict = Depends(get_current_user)):
             except Exception:
                 zone = None
 
+        is_cam1 = ("CAM-01" in row["name"] or "CAM01" in row["name"] or cam_id == "CAM01")
+        assigned = ["Person Presence (YOLOv8n)"] if is_cam1 else ["Zone Intrusion", "Fall Detection (Pose)", "Fire Detection"]
+        capture_status = "streaming" if live.get("connected") else ("error" if live.get("error") else ("ready" if row["source_type"] == "webcam_push" else "disconnected"))
+
         result.append({
             "id": row["id"],
             "cam_id": cam_id,
@@ -229,12 +244,20 @@ def list_cameras(user: dict = Depends(get_current_user)):
             "source_url": row["source_url"],
             "restricted_zone": zone,
             "active": bool(row["active"]),
-            # Live overlay
+            "is_operational": bool(row["is_operational"]) if "is_operational" in row.keys() else True,
+            # Live overlay & Diagnostics
             "running": live.get("running", False),
             "connected": live.get("connected", False),
             "error": live.get("error"),
             "fps": live.get("fps", 0.0),
             "frame_count": live.get("frame_count", 0),
+            "inference_status": live.get("inference_status", "idle"),
+            "inference_error": live.get("inference_error"),
+            "capture_status": capture_status,
+            "assigned_detectors": assigned,
+            "last_inference_time": live.get("last_inference_ts", 0.0),
+            "detections_count": live.get("total_detections_count", 0),
+            "last_incident": live.get("last_incident"),
         })
     return result
 
