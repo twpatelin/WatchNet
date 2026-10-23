@@ -33,7 +33,8 @@ const THREAT_COLORS = {
   loitering:         'bg-yellow-700 text-yellow-100',
   crowd_gathering:   'bg-indigo-700 text-indigo-100',
   vehicle_intrusion: 'bg-blue-800 text-blue-100',
-  person:            'bg-blue-700 text-blue-100',
+  person:            'bg-cyan-700 text-cyan-100',
+  person_detected:   'bg-cyan-700 text-cyan-100',
   vehicle:           'bg-indigo-700 text-indigo-100',
 };
 export function ThreatBadge({ type }) {
@@ -171,14 +172,14 @@ export default function Dashboard({ onNavigate }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-bold text-white">Smart Home Security Dashboard</h2>
+            <h2 className="text-2xl font-bold text-white">WatchNet Surveillance &amp; Threat Detection Dashboard</h2>
             <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 font-semibold flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              SYSTEM ARMED
+              SYSTEM ACTIVE
             </span>
           </div>
           <p className="text-slate-400 text-sm mt-1">
-            Real-time multi-camera CCTV monitoring &amp; automated AI emergency alerts
+            WatchNet: Intelligent Video Surveillance and Threat Detection System
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -205,7 +206,7 @@ export default function Dashboard({ onNavigate }) {
           <div className="flex items-center gap-2.5">
             <ShieldCheck size={20} className="text-emerald-400" />
             <h3 className="text-base font-semibold text-white">
-              Smart Home Threat Detection Engine — 3 Core Active Capabilities
+              WatchNet Threat Detection Engine — Multi-Camera Architecture
             </h3>
           </div>
           <span className="text-xs bg-emerald-500/20 text-emerald-300 font-medium px-2.5 py-1 rounded-full border border-emerald-500/30">
@@ -218,15 +219,15 @@ export default function Dashboard({ onNavigate }) {
           <div className="bg-slate-800/70 border border-slate-700/70 rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-                <AlertOctagon size={15} /> 1. Zone Intrusion
+                <AlertOctagon size={15} /> 1. Person &amp; Zone Intrusion
               </span>
               <span className="text-[10px] font-bold bg-amber-900/60 text-amber-200 px-2 py-0.5 rounded border border-amber-600/50">
                 ACTIVE
               </span>
             </div>
-            <p className="text-xs text-slate-300 font-medium">YOLOv8n Pedestrian + Convex Polygon</p>
+            <p className="text-xs text-slate-300 font-medium">Cam 1: Person Only | Cams 2–4: Zone</p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Centroid tracking evaluates person foot position against interactive OpenCV perimeter polygon. Frame #0 false alerts eliminated.
+              Camera 1 monitors person presence with tracking and cooldown. Cameras 2–4 evaluate foot position against interactive perimeter polygons.
             </p>
           </div>
 
@@ -237,7 +238,7 @@ export default function Dashboard({ onNavigate }) {
                 <UserCheck size={15} /> 2. Fall Detection
               </span>
               <span className="text-[10px] font-bold bg-orange-900/60 text-orange-200 px-2 py-0.5 rounded border border-orange-600/50">
-                ACTIVE
+                ACTIVE (CAMS 2–4)
               </span>
             </div>
             <p className="text-xs text-slate-300 font-medium">YOLOv8-Pose 17-Keypoint Posture</p>
@@ -253,7 +254,7 @@ export default function Dashboard({ onNavigate }) {
                 <Flame size={15} /> 3. Fire Hazard
               </span>
               <span className="text-[10px] font-bold bg-red-900/60 text-red-200 px-2 py-0.5 rounded border border-red-600/50">
-                ACTIVE
+                ACTIVE (CAMS 2–4)
               </span>
             </div>
             <p className="text-xs text-slate-300 font-medium">Dedicated YOLOv8n Flame Classifier</p>
@@ -266,7 +267,7 @@ export default function Dashboard({ onNavigate }) {
         <div className="mt-3.5 flex items-center gap-2 text-[11px] text-slate-400 bg-slate-900/40 px-3 py-2 rounded-md border border-slate-800">
           <Info size={13} className="text-slate-400 flex-shrink-0" />
           <span>
-            <strong>Smart Home Stability:</strong> Dedicated models run locally on your laptop without cloud latency. Unsupported categories (weapons, smoke plumes, violence) are cleanly disabled to ensure zero false positives.
+            <strong>WatchNet Engine:</strong> Dedicated models run locally on your laptop without cloud latency. Camera 1 detects person presence; Cameras 2, 3, and 4 independently monitor zone intrusion, falls, and fire hazards.
           </span>
         </div>
       </div>
@@ -277,7 +278,7 @@ export default function Dashboard({ onNavigate }) {
           <div>
             <h3 className="text-base font-semibold text-white flex items-center gap-2">
               <Camera size={18} className="text-accent" />
-              Smart Home CCTV Channels
+              WatchNet CCTV Channels
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
               {onlineCamsCount} of {cameras.length} camera feeds streaming live &nbsp;·&nbsp; {configuredCamsCount} cameras configured
@@ -296,6 +297,7 @@ export default function Dashboard({ onNavigate }) {
             const isLive = cam.running && cam.connected;
             const isConnecting = cam.running && !cam.connected;
             const hasZone = cam.restricted_zone && Array.isArray(cam.restricted_zone) && cam.restricted_zone.length >= 3;
+            const isCam1 = cam.name === 'WATCHNET-CAM-01' || cam.cam_id === 'CAM01';
 
             return (
               <div
@@ -321,17 +323,25 @@ export default function Dashboard({ onNavigate }) {
 
                 <div className="space-y-1 pt-1 border-t border-slate-700/60 text-[10px]">
                   <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Role</span>
+                    <span className={isCam1 ? 'text-blue-400 font-semibold' : 'text-amber-300 font-semibold'}>
+                      {isCam1 ? '👤 Person Only' : '🛡️ Threats'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
                     <span className="text-slate-500">Status</span>
                     <span className={isLive ? 'text-green-400 font-semibold' : isConnecting ? 'text-amber-400 font-medium' : 'text-slate-400'}>
                       {isLive ? `Live (${cam.fps || 0} fps)` : isConnecting ? 'Connecting…' : 'Standby'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Zone</span>
-                    <span className={hasZone ? 'text-amber-300 font-medium' : 'text-slate-500'}>
-                      {hasZone ? '🛡️ Protected' : 'Not Configured'}
-                    </span>
-                  </div>
+                  {!isCam1 && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Zone</span>
+                      <span className={hasZone ? 'text-amber-300 font-medium' : 'text-slate-500'}>
+                        {hasZone ? '🛡️ Protected' : 'Not Configured'}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             );
@@ -363,31 +373,45 @@ export default function Dashboard({ onNavigate }) {
           sub="new alerts"
         />
         <StatCard
-          label="Videos Processed"
-          value={stats ? `${stats.videos_processed}/${stats.videos_total}` : '—'}
-          icon={Video}
-          color="text-accent"
-          sub="complete"
+          label="Active CCTV Feeds"
+          value={`${onlineCamsCount}/${cameras.length}`}
+          icon={Camera}
+          color={onlineCamsCount > 0 ? 'text-green-400' : 'text-slate-400'}
+          sub={`${configuredCamsCount} configured`}
         />
       </div>
 
-      {/* By threat type */}
-      {stats?.by_type && Object.keys(stats.by_type).length > 0 && (
-        <div className="bg-surface border border-slate-700 rounded-xl p-5">
-          <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
+      {/* By threat type — strictly 4 supported categories */}
+      <div className="bg-surface border border-slate-700 rounded-xl p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h3 className="text-white font-semibold flex items-center gap-2">
             <TrendingUp size={16} className="text-accent" />
             Detections by Threat Type
           </h3>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {Object.entries(stats.by_type).map(([type, count]) => (
-              <div key={type} className="bg-slate-800 rounded-lg p-3 text-center">
-                <ThreatBadge type={type} />
-                <div className="text-2xl font-bold text-white mt-2">{count}</div>
-              </div>
-            ))}
-          </div>
+          <span className="text-[11px] text-emerald-400 font-mono bg-emerald-950/60 border border-emerald-800/60 px-2 py-0.5 rounded">
+            4 Operational Categories Active
+          </span>
         </div>
-      )}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
+          {[
+            { key: 'person_detected', label: 'Person Presence', role: 'Camera 1 Only' },
+            { key: 'zone_intrusion',  label: 'Zone Intrusion',  role: 'Cameras 2–4' },
+            { key: 'fall_detected',   label: 'Fall Detected',   role: 'Cameras 2–4' },
+            { key: 'fire',            label: 'Fire Hazard',     role: 'Cameras 2–4' },
+          ].map(({ key, label, role }) => {
+            const count = stats?.by_type?.[key] ?? 0;
+            return (
+              <div key={key} className="bg-slate-800/80 border border-slate-700/60 rounded-xl p-4 text-center space-y-1.5">
+                <div className="flex items-center justify-center">
+                  <ThreatBadge type={key} />
+                </div>
+                <div className="text-2xl font-bold text-white pt-1">{count}</div>
+                <div className="text-[10px] text-slate-400 font-medium">{role}</div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Recent incidents */}
       <div className="bg-surface border border-slate-700 rounded-xl p-5">
@@ -409,12 +433,12 @@ export default function Dashboard({ onNavigate }) {
           <div className="text-center py-10">
             <CheckCircle size={28} className="text-green-500 mx-auto mb-2" />
             <p className="text-slate-400 text-sm">No incidents detected yet.</p>
-            <p className="text-slate-500 text-xs mt-1">Upload a video to begin threat detection.</p>
+            <p className="text-slate-500 text-xs mt-1">Start live cameras to begin surveillance and threat detection.</p>
             <button
-              onClick={() => onNavigate('videos')}
-              className="mt-4 bg-accent hover:bg-blue-600 text-white text-sm px-4 py-2 rounded-lg"
+              onClick={() => onNavigate('live')}
+              className="mt-4 bg-accent hover:bg-blue-600 text-white text-sm px-4 py-2 rounded-lg inline-flex items-center gap-1.5"
             >
-              Upload Video
+              <Camera size={14} /> Open Live Monitoring
             </button>
           </div>
         ) : (

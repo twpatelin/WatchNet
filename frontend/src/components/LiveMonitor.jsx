@@ -55,11 +55,11 @@ class LiveErrorBoundary extends Component {
 
 // ─── Camera Definitions ───────────────────────────────────────────────────
 const CAMERAS = [
-  { name: 'WATCHNET-CAM-01', label: 'Phone 1 (Hotspot / Primary)', type: 'rtsp',        slot: 1 },
-  { name: 'WATCHNET-CAM-02', label: 'Phone 2 (Network Camera)',    type: 'rtsp',        slot: 2 },
-  { name: 'WATCHNET-CAM-03', label: 'Phone 3 (Network Camera)',    type: 'rtsp',        slot: 3 },
-  { name: 'WATCHNET-CAM-04', label: 'Phone 4 (Network Camera)',    type: 'rtsp',        slot: 4 },
-  { name: 'WATCHNET-CAM-05', label: 'Laptop Built-in Webcam',      type: 'webcam_push', slot: 5 },
+  { name: 'WATCHNET-CAM-01', label: 'Phone 1 — Person Detection Only',        type: 'rtsp',        role: 'person_only',   slot: 1 },
+  { name: 'WATCHNET-CAM-02', label: 'Phone 2 — Threats (Zone, Fall, Fire)',   type: 'rtsp',        role: 'three_threats', slot: 2 },
+  { name: 'WATCHNET-CAM-03', label: 'Phone 3 — Threats (Zone, Fall, Fire)',   type: 'rtsp',        role: 'three_threats', slot: 3 },
+  { name: 'WATCHNET-CAM-04', label: 'Phone 4 — Threats (Zone, Fall, Fire)',   type: 'rtsp',        role: 'three_threats', slot: 4 },
+  { name: 'WATCHNET-CAM-05', label: 'Laptop Webcam (Zone, Fall, Fire)',       type: 'webcam_push', role: 'three_threats', slot: 5 },
 ];
 
 const SEVERITY_STYLES = {
@@ -209,7 +209,7 @@ function SetupBanner({ dbCameras }) {
   return (
     <div className="rounded-xl border border-blue-600/40 bg-blue-950/20 p-4 text-sm text-blue-200">
       <div className="flex items-center gap-2 font-semibold text-blue-300 mb-1.5">
-        <ShieldAlert size={16} /> Smart Home CCTV Phone Setup (WebCap / IP Webcam)
+        <ShieldAlert size={16} /> WatchNet CCTV Phone Setup (WebCap / IP Webcam)
       </div>
       <ol className="list-decimal list-inside space-y-1 text-xs text-blue-200/90 leading-relaxed">
         <li><strong>Laptop Webcam (CAM-05):</strong> Ready immediately. Click <strong>Start</strong> on CAM-05 and grant browser permission.</li>
@@ -251,6 +251,7 @@ function checkPolygonSelfIntersection(points) {
 // ─── CameraCard Component ──────────────────────────────────────────────────
 function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected }) {
   const isWebcam = camMeta.type === 'webcam_push';
+  const isCam1 = camMeta.name === 'WATCHNET-CAM-01' || camMeta.role === 'person_only';
 
   const [status, setStatus] = useState('idle'); // 'idle' | 'connecting' | 'live' | 'error'
   const [errorMsg, setErrorMsg] = useState(null);
@@ -622,11 +623,20 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         <div className="flex items-center gap-2">
           <Camera size={16} className={isLive ? 'text-green-400' : 'text-slate-400'} />
           <div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 flex-wrap">
               <p className="text-slate-100 text-sm font-semibold tracking-wide leading-none">{camMeta.name}</p>
               {location && (
                 <span className="text-[10px] bg-blue-900/40 text-blue-300 border border-blue-700/50 px-1.5 py-0.5 rounded font-medium">
                   {location}
+                </span>
+              )}
+              {isCam1 ? (
+                <span className="text-[9px] bg-blue-950/90 text-blue-300 border border-blue-600/60 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+                  👤 Person Only
+                </span>
+              ) : (
+                <span className="text-[9px] bg-amber-950/90 text-amber-300 border border-amber-600/60 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+                  🛡️ Threats
                 </span>
               )}
             </div>
@@ -780,6 +790,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
         {/* Interactive Restricted Zone SVG Overlay */}
         {(() => {
+          if (isCam1) return null;
           const activePoints = isDrawing ? drawingPoints : (savedZone || []);
           if (!isDrawing && (!activePoints || activePoints.length < 3)) return null;
           const isCrossing = isDrawing && checkPolygonSelfIntersection(activePoints);
@@ -923,6 +934,34 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         )}
       </div>
 
+      {/* AI Health & Detection Telemetry Diagnostics */}
+      <div className="px-3.5 py-2 bg-slate-950/60 border-t border-slate-800/90 text-[11px] grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
+        <div>
+          <span className="text-slate-500 block text-[10px]">INFERENCE</span>
+          <span className={running ? 'text-green-400 font-semibold' : 'text-slate-500'}>
+            {running ? '● Active' : '○ Standby'}
+          </span>
+        </div>
+        <div>
+          <span className="text-slate-500 block text-[10px]">CAPTURE</span>
+          <span className="text-slate-300">
+            {isLive ? `${fps || 0} FPS` : (running ? 'Buffering...' : 'Offline')}
+          </span>
+        </div>
+        <div>
+          <span className="text-slate-500 block text-[10px]">DETECTIONS</span>
+          <span className="text-slate-300">
+            {events.length > 0 ? `${events.length} in session` : `${dbCamera.detections_count || 0} total`}
+          </span>
+        </div>
+        <div>
+          <span className="text-slate-500 block text-[10px]">ENGINES</span>
+          <span className="text-slate-300 truncate block" title={(dbCamera.assigned_detectors || (isCam1 ? ['Person Presence'] : ['Zone', 'Fall', 'Fire'])).join(', ')}>
+            {isCam1 ? 'Person (YOLOv8n)' : 'Zone · Fall · Fire'}
+          </span>
+        </div>
+      </div>
+
       {/* Zone Action Feedback Banner */}
       {zoneFeedback && (
         <div className={`px-3.5 py-2 text-xs flex items-center justify-between border-t transition-all ${
@@ -947,75 +986,87 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         </div>
       )}
 
-      {/* Interactive Restricted Zone Control Toolbar */}
-      <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap text-xs">
-        <div className="flex items-center gap-1.5">
-          <Crosshair size={13} className={isDrawing ? 'text-red-400 animate-pulse' : savedZone?.length >= 3 ? 'text-amber-400' : 'text-slate-500'} />
-          <span className="text-slate-300 font-medium">
-            {isDrawing
-              ? `Drawing Zone (${drawingPoints.length} pts)`
-              : savedZone?.length >= 3
-              ? `Zone Active (${savedZone.length} vertices)`
-              : 'No Zone Configured'}
+      {/* Role / Restricted Zone Control Toolbar */}
+      {isCam1 ? (
+        <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 text-blue-300 font-medium">
+            <Eye size={13} className="text-blue-400" />
+            <span>Monitored: Person Presence (YOLOv8n)</span>
+          </div>
+          <span className="text-[10px] text-blue-300 bg-blue-950/80 px-2 py-0.5 rounded border border-blue-800/60 font-mono">
+            Tracking &amp; Cooldown Active
           </span>
         </div>
+      ) : (
+        <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap text-xs">
+          <div className="flex items-center gap-1.5">
+            <Crosshair size={13} className={isDrawing ? 'text-red-400 animate-pulse' : savedZone?.length >= 3 ? 'text-amber-400' : 'text-slate-500'} />
+            <span className="text-slate-300 font-medium">
+              {isDrawing
+                ? `Drawing Zone (${drawingPoints.length} pts)`
+                : savedZone?.length >= 3
+                ? `Zone Active (${savedZone.length} vertices)`
+                : 'No Zone Configured'}
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1.5">
-          {!isDrawing ? (
-            <>
-              <button
-                onClick={handleStartDrawing}
-                className="btn-secondary text-[11px] px-2.5 py-1 flex items-center gap-1 border border-slate-700 text-slate-200 hover:text-white"
-                title="Draw a custom restricted polygon area on this camera"
-              >
-                <Edit3 size={11} className="text-amber-400" />
-                Draw Zone
-              </button>
-              {savedZone?.length >= 3 && (
+          <div className="flex items-center gap-1.5">
+            {!isDrawing ? (
+              <>
+                <button
+                  onClick={handleStartDrawing}
+                  className="btn-secondary text-[11px] px-2.5 py-1 flex items-center gap-1 border border-slate-700 text-slate-200 hover:text-white"
+                  title="Draw a custom restricted polygon area on this camera"
+                >
+                  <Edit3 size={11} className="text-amber-400" />
+                  Draw Zone
+                </button>
+                {savedZone?.length >= 3 && (
+                  <button
+                    onClick={handleClearZone}
+                    disabled={zoneSaving}
+                    className="btn-secondary text-[11px] px-2 py-1 flex items-center gap-1 text-red-400 hover:text-red-300 border border-red-950/60"
+                    title="Clear the saved restricted zone"
+                  >
+                    <Trash2 size={11} />
+                    Clear Zone
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  onClick={handleSaveZone}
+                  disabled={zoneSaving || drawingPoints.length < 3 || checkPolygonSelfIntersection(drawingPoints)}
+                  className="bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] px-2.5 py-1 rounded font-medium flex items-center gap-1 transition shadow-sm"
+                  title={checkPolygonSelfIntersection(drawingPoints) ? "Cannot save self-intersecting polygon" : "Save this restricted polygon"}
+                >
+                  {zoneSaving ? <Loader size={11} className="animate-spin" /> : <Check size={11} />}
+                  Save Zone
+                </button>
+                <button
+                  onClick={handleCancelDrawing}
+                  disabled={zoneSaving}
+                  className="bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] px-2 py-1 rounded flex items-center gap-1 transition"
+                  title="Cancel drawing without saving"
+                >
+                  <X size={11} />
+                  Cancel Drawing
+                </button>
                 <button
                   onClick={handleClearZone}
-                  disabled={zoneSaving}
-                  className="btn-secondary text-[11px] px-2 py-1 flex items-center gap-1 text-red-400 hover:text-red-300 border border-red-950/60"
-                  title="Clear the saved restricted zone"
+                  disabled={zoneSaving || drawingPoints.length === 0}
+                  className="bg-red-950/70 hover:bg-red-900/80 text-red-300 text-[11px] px-2 py-1 rounded border border-red-800/40 flex items-center gap-1 transition disabled:opacity-40"
+                  title="Clear in-progress points"
                 >
                   <Trash2 size={11} />
                   Clear Zone
                 </button>
-              )}
-            </>
-          ) : (
-            <>
-              <button
-                onClick={handleSaveZone}
-                disabled={zoneSaving || drawingPoints.length < 3 || checkPolygonSelfIntersection(drawingPoints)}
-                className="bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] px-2.5 py-1 rounded font-medium flex items-center gap-1 transition shadow-sm"
-                title={checkPolygonSelfIntersection(drawingPoints) ? "Cannot save self-intersecting polygon" : "Save this restricted polygon"}
-              >
-                {zoneSaving ? <Loader size={11} className="animate-spin" /> : <Check size={11} />}
-                Save Zone
-              </button>
-              <button
-                onClick={handleCancelDrawing}
-                disabled={zoneSaving}
-                className="bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] px-2 py-1 rounded flex items-center gap-1 transition"
-                title="Cancel drawing without saving"
-              >
-                <X size={11} />
-                Cancel Drawing
-              </button>
-              <button
-                onClick={handleClearZone}
-                disabled={zoneSaving || drawingPoints.length === 0}
-                className="bg-red-950/70 hover:bg-red-900/80 text-red-300 text-[11px] px-2 py-1 rounded border border-red-800/40 flex items-center gap-1 transition disabled:opacity-40"
-                title="Clear in-progress points"
-              >
-                <Trash2 size={11} />
-                Clear Zone
-              </button>
-            </>
-          )}
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Real-time Threat Event Log */}
       {events.length > 0 && (
@@ -1105,8 +1156,8 @@ function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
       setActive(true);
       onActive?.();
 
-      // Dispatch frame to backend every 1.5s for YOLO & Threat Engine
-      frameInterval.current = setInterval(sendWebcamFrame, 1500);
+      // Dispatch frame to backend every 400ms (~2.5 FPS) for YOLO & Threat Engine temporal tracking
+      frameInterval.current = setInterval(sendWebcamFrame, 400);
     } catch (err) {
       let msg = 'Failed to access webcam.';
       if (err.name === 'NotAllowedError') {
@@ -1153,7 +1204,7 @@ function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
       {active && (
         <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 text-[11px] bg-slate-900/80 text-green-400 font-mono px-2 py-0.5 rounded border border-green-800/40">
           <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
-          AI Analyzing (1.5s)
+          AI Analyzing (~2.5 FPS)
         </div>
       )}
     </div>

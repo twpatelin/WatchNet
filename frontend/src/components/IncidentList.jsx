@@ -8,18 +8,26 @@ import * as API from '../api.js';
 import { ThreatBadge, SeverityBadge } from './Dashboard.jsx';
 import { useAuth, isOperator } from '../auth.jsx';
 
-const THREAT_OPTIONS = [
-  { value: '', label: 'All Threats' },
-  { value: 'zone_intrusion', label: 'Restricted Zone Intrusion (Active)' },
-  { value: 'fall_detected', label: 'Person Fall Detected (Active)' },
-  { value: 'fire', label: 'Active Fire Hazard (Active)' },
-  { value: 'smoke', label: 'Smoke Plume (Disabled)' },
-  { value: 'firearm', label: 'Firearm (Disabled)' },
-  { value: 'weapon', label: 'Edged Weapon (Disabled)' },
-  { value: 'violence', label: 'Physical Fight (Disabled)' },
-  { value: 'loitering', label: 'Loitering (Disabled)' },
-  { value: 'crowd_gathering', label: 'Crowd Gathering (Disabled)' },
-  { value: 'vehicle_intrusion', label: 'Vehicle Intrusion (Disabled)' },
+const OPERATIONAL_THREAT_OPTIONS = [
+  { value: '', label: 'All Supported Threats' },
+  { value: 'person_detected', label: 'Person Presence (Camera 1 Only)' },
+  { value: 'zone_intrusion', label: 'Restricted Zone Intrusion (Cameras 2–4)' },
+  { value: 'fall_detected', label: 'Person Fall Detected (Cameras 2–4)' },
+  { value: 'fire', label: 'Active Fire Hazard (Cameras 2–4)' },
+];
+
+const ARCHIVED_THREAT_OPTIONS = [
+  { value: '', label: 'All Threats (Historical & Legacy)' },
+  { value: 'person_detected', label: 'Person Presence' },
+  { value: 'zone_intrusion', label: 'Zone Intrusion' },
+  { value: 'fall_detected', label: 'Fall Detected' },
+  { value: 'fire', label: 'Fire Hazard' },
+  { value: 'smoke', label: 'Smoke Plume (Legacy Disabled)' },
+  { value: 'firearm', label: 'Firearm (Legacy Disabled)' },
+  { value: 'weapon', label: 'Edged Weapon (Legacy Disabled)' },
+  { value: 'violence', label: 'Physical Fight (Legacy Disabled)' },
+  { value: 'loitering', label: 'Loitering (Legacy Disabled)' },
+  { value: 'crowd_gathering', label: 'Crowd Gathering (Legacy Disabled)' },
 ];
 const SEVERITIES   = ['', 'critical', 'high', 'medium', 'low'];
 
@@ -210,6 +218,7 @@ function IncidentRow({ inc, onOpen }) {
 
 // ---- Main IncidentList ----
 export default function IncidentList() {
+  const [scope, setScope] = useState('operational');
   const [incidents, setIncidents] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -224,6 +233,7 @@ export default function IncidentList() {
     setLoading(true);
     try {
       const params = {
+        scope,
         limit: PAGE_SIZE,
         offset: page * PAGE_SIZE,
       };
@@ -239,27 +249,59 @@ export default function IncidentList() {
     } finally {
       setLoading(false);
     }
-  }, [filters, page]);
+  }, [scope, filters, page]);
 
   useEffect(() => { load(); }, [load]);
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
+  const threatOptions = scope === 'operational' ? OPERATIONAL_THREAT_OPTIONS : ARCHIVED_THREAT_OPTIONS;
 
   return (
     <div className="space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+      {/* Header with Scope Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white">Incident History</h2>
-          <p className="text-slate-400 text-sm mt-1">{total} total incidents</p>
+          <h2 className="text-2xl font-bold text-white">Incident History &amp; Evidence Log</h2>
+          <p className="text-slate-400 text-sm mt-1">
+            {scope === 'operational'
+              ? `${total} operational incidents recorded from live CCTV surveillance`
+              : `${total} archived / legacy records preserved in SQLite database`}
+          </p>
         </div>
-        <button
-          onClick={load}
-          disabled={loading}
-          className="flex items-center gap-2 text-sm text-slate-400 hover:text-white border border-slate-700 rounded-lg px-3 py-2"
-        >
-          <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
-        </button>
+
+        <div className="flex items-center gap-2">
+          {/* Scope Segmented Control */}
+          <div className="bg-slate-900 border border-slate-700 rounded-lg p-1 flex items-center gap-1 text-xs">
+            <button
+              onClick={() => { setScope('operational'); setFilters(f => ({ ...f, threat_type: '' })); setPage(0); }}
+              className={`px-3 py-1.5 rounded-md font-medium transition-all ${
+                scope === 'operational'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Operational Incidents
+            </button>
+            <button
+              onClick={() => { setScope('archived'); setFilters(f => ({ ...f, threat_type: '' })); setPage(0); }}
+              className={`px-3 py-1.5 rounded-md font-medium transition-all ${
+                scope === 'archived'
+                  ? 'bg-slate-700 text-slate-100 shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Archived / Legacy (Audit)
+            </button>
+          </div>
+
+          <button
+            onClick={load}
+            disabled={loading}
+            className="flex items-center gap-2 text-sm text-slate-400 hover:text-white border border-slate-700 rounded-lg px-3 py-1.5"
+          >
+            <RefreshCw size={14} className={loading ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -270,7 +312,7 @@ export default function IncidentList() {
           onChange={e => { setFilters(f => ({ ...f, threat_type: e.target.value })); setPage(0); }}
           className="bg-slate-800 border border-slate-600 text-slate-300 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-accent"
         >
-          {THREAT_OPTIONS.map(opt => (
+          {threatOptions.map(opt => (
             <option key={opt.value} value={opt.value}>{opt.label}</option>
           ))}
         </select>

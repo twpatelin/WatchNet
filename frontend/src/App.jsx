@@ -1,22 +1,20 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Shield, Video, AlertTriangle, BarChart3, LogOut, Menu, X,
+  Shield, AlertTriangle, BarChart3, LogOut, Menu, X,
   Camera, Activity, Eye, ShieldAlert
 } from 'lucide-react';
 import { useAuth, isOperator } from './auth.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import Dashboard from './components/Dashboard.jsx';
-import VideoManager from './components/VideoManager.jsx';
 import IncidentList from './components/IncidentList.jsx';
 import LiveMonitor from './components/LiveMonitor.jsx';
 import * as API from './api.js';
 
 // ---- Navigation tabs ----
 const NAV = [
-  { id: 'dashboard', label: 'Dashboard',  icon: BarChart3  },
-  { id: 'live',      label: 'Live',       icon: Camera     },
-  { id: 'videos',    label: 'Videos',     icon: Video      },
-  { id: 'incidents', label: 'Incidents',  icon: AlertTriangle },
+  { id: 'dashboard', label: 'Dashboard',       icon: BarChart3     },
+  { id: 'live',      label: 'Live Monitoring', icon: Camera        },
+  { id: 'incidents', label: 'Incidents',       icon: AlertTriangle },
 ];
 
 export default function App() {
@@ -157,7 +155,6 @@ function MainApp() {
       <main className="flex-1 max-w-screen-xl mx-auto w-full px-4 py-6">
         {tab === 'dashboard' && <Dashboard onNavigate={setTab} />}
         {tab === 'live'      && <LiveMonitor />}
-        {tab === 'videos'    && <VideoManager />}
         {tab === 'incidents' && <IncidentList />}
       </main>
 

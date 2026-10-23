@@ -51,11 +51,11 @@ export const deleteVideo = (id) =>
   api.delete(`/videos/${id}`);
 
 // ---- Incidents ----
-export const getStats = () =>
-  api.get('/incidents/stats').then(r => r.data);
+export const getStats = (params = { scope: 'operational' }) =>
+  api.get('/incidents/stats', { params }).then(r => r.data);
 
 export const listIncidents = (params = {}) =>
-  api.get('/incidents', { params }).then(r => r.data);
+  api.get('/incidents', { params: { scope: 'operational', ...params } }).then(r => r.data);
 
 export const getIncident = (id) =>
   api.get(`/incidents/${id}`).then(r => r.data);
@@ -68,8 +68,8 @@ export const evidenceUrl = (path) => path ? `/${path}` : null;
 export const thumbnailUrl = (path) => path ? `/${path}` : null;
 
 // ---- Live Cameras ----
-export const listCameras = () =>
-  api.get('/live/cameras').then(r => r.data);
+export const listCameras = (params = { operational_only: true }) =>
+  api.get('/live/cameras', { params }).then(r => r.data);
 
 export const updateCamera = (camName, cfg) =>
   api.put(`/live/cameras/${camName}`, cfg).then(r => r.data);
