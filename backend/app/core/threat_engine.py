@@ -746,8 +746,17 @@ def update_person_trajectories_and_zones(
 
     # Use camera-specific interactive custom polygon if configured, otherwise fallback to default settings polygon
     active_polygon = tracker_state.get("custom_polygon")
+    eff_mode = (tracker_state.get("test_mode") or "all").lower().strip()
+    is_live = tracker_state.get("is_live", True)
+
     if active_polygon is None:
-        active_polygon = s.restricted_polygon
+        # For live camera or explicit zone intrusion test mode, fallback to default polygon
+        if is_live or eff_mode in ("zone_intrusion", "zone"):
+            active_polygon = s.restricted_polygon
+        else:
+            # Video uploads in general mode do not run polygon checks unless explicitly configured
+            return [], []
+
     if not active_polygon or len(active_polygon) < 3:
         # Zone explicitly cleared; no zone intrusion checks
         return [], []
@@ -831,23 +840,30 @@ def update_person_trajectories_and_zones(
             curr_in_zone = item["in_zone"]
             alerted_zone = False
 
+            is_start_frame = (frame_idx == 0 or ts_sec <= 0.05)
             if s.restricted_zone_enabled and curr_in_zone:
                 alerted_zone = True
-                log.info(
-                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d detected inside perimeter at (%d,%d)) | DB Candidate: YES",
-                    source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, tid, int(item["cx"]), int(item["cy"])
-                )
-                zone_events.append(
-                    ThreatEvent(
-                        threat_type="zone_intrusion",
-                        label=f"Restricted Zone Intrusion (Track #{tid})",
-                        severity="high",
-                        confidence=round(item["det"].confidence, 3),
-                        bbox=item["det"].bbox,
-                        details=f"Track #{tid} detected inside perimeter at ({int(item['cx'])}, {int(item['cy'])})",
-                        extra={"track_id": tid, "model": "yolov8n_zone"},
+                if is_start_frame:
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: SUPPRESSED (Track #%d present at frame #0 / stream start) | DB Candidate: NO",
+                        source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, tid
                     )
-                )
+                else:
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d detected inside perimeter at (%d,%d)) | DB Candidate: YES",
+                        source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, tid, int(item["cx"]), int(item["cy"])
+                    )
+                    zone_events.append(
+                        ThreatEvent(
+                            threat_type="zone_intrusion",
+                            label=f"Restricted Zone Intrusion (Track #{tid})",
+                            severity="high",
+                            confidence=round(item["det"].confidence, 3),
+                            bbox=item["det"].bbox,
+                            details=f"Track #{tid} detected inside perimeter at ({int(item['cx'])}, {int(item['cy'])})",
+                            extra={"track_id": tid, "model": "yolov8n_zone"},
+                        )
+                    )
 
             updated_tracks.append({
                 "id": tid,
@@ -869,6 +885,123 @@ def update_person_trajectories_and_zones(
     return zone_events, loiter_events
 
 
+# ─── Camera 1: Dedicated Person Presence Tracker ────────────────────────────
+
+def update_person_presence(
+    persons: list[Detection],
+    ts_sec: float,
+    tracker_state: dict,
+    source_tag: str = "Live",
+    frame_idx: int = 0,
+    min_conf: float = 0.50,
+    w_img: int = 640,
+    h_img: int = 480,
+) -> list[ThreatEvent]:
+    """
+    Evaluates person presence exclusively for Camera 1 (Person Detection Only).
+    Uses scale-aware multi-frame tracking (IoU + centroid distance), geometry sanity checks,
+    and confidence thresholding (>= 50%) to confirm persistent presence and prevent duplicate alert
+    flooding or false positives from textured fabrics, furniture, or shadows (Incident #110).
+    """
+    events: list[ThreatEvent] = []
+    tracks = tracker_state.setdefault("person_tracks", [])
+    next_id = tracker_state.setdefault("next_person_track_id", 1)
+
+    matched_indices = set()
+    updated_tracks = []
+    effective_max_dist = max(180.0, 0.22 * max(w_img, h_img))
+
+    # Filter out detections that fail geometry or confidence checks
+    valid_persons: list[tuple[int, Detection]] = []
+    for i, p in enumerate(persons):
+        if p.confidence < min_conf:
+            continue
+        bw = p.bbox[2] - p.bbox[0]
+        bh = p.bbox[3] - p.bbox[1]
+        # Reject tiny pixel noise or extreme aspect ratio distortions
+        if bw < 25 or bh < 45:
+            continue
+        valid_persons.append((i, p))
+
+    for track in tracks:
+        best_dist = float("inf")
+        best_idx = None
+        for orig_idx, p in valid_persons:
+            if orig_idx in matched_indices:
+                continue
+            cx = (p.bbox[0] + p.bbox[2]) / 2.0
+            cy = (p.bbox[1] + p.bbox[3]) / 2.0
+            dist = math.hypot(cx - track["cx"], cy - track["cy"])
+            iou = _calc_bbox_iou(track.get("bbox", (0, 0, 0, 0)), p.bbox)
+            if (dist < effective_max_dist or iou > 0.15) and dist < best_dist:
+                best_dist = dist
+                best_idx = orig_idx
+
+        if best_idx is not None:
+            matched_indices.add(best_idx)
+            p = persons[best_idx]
+            cx = (p.bbox[0] + p.bbox[2]) / 2.0
+            cy = (p.bbox[1] + p.bbox[3]) / 2.0
+            track["cx"] = (track["cx"] * 0.6) + (cx * 0.4)
+            track["cy"] = (track["cy"] * 0.6) + (cy * 0.4)
+            track["bbox"] = p.bbox
+            track["confidence"] = p.confidence
+            track["hits"] = track.get("hits", 0) + 1
+            track["last_seen"] = ts_sec
+
+            # Trigger alert once when track is confirmed (hits >= 2) and hasn't alerted yet
+            # If confidence is lower (<0.60), require 3 hits for extra stability
+            required_hits = 2 if p.confidence >= 0.60 else 3
+            if track["hits"] >= required_hits and not track.get("alerted", False):
+                track["alerted"] = True
+                log.info(
+                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n | Class: person_detected | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d confirmed presence) | DB Candidate: YES",
+                    source_tag, frame_idx, p.confidence * 100, p.bbox, track["id"]
+                )
+                events.append(
+                    ThreatEvent(
+                        threat_type="person_detected",
+                        label=f"Person Detected (Track #{track['id']})",
+                        severity="medium",
+                        confidence=round(p.confidence, 3),
+                        bbox=p.bbox,
+                        details=f"Person presence confirmed (Track #{track['id']}, Conf: {p.confidence:.1%})",
+                        extra={"track_id": track["id"], "model": "yolov8n_person"}
+                    )
+                )
+            updated_tracks.append(track)
+        else:
+            # Keep track alive for 4.0s of absence before expiring
+            if ts_sec - track["last_seen"] < 4.0:
+                updated_tracks.append(track)
+
+    for orig_idx, p in valid_persons:
+        if orig_idx not in matched_indices:
+            tid = next_id
+            next_id += 1
+            cx = (p.bbox[0] + p.bbox[2]) / 2.0
+            cy = (p.bbox[1] + p.bbox[3]) / 2.0
+            new_tr = {
+                "id": tid,
+                "cx": cx,
+                "cy": cy,
+                "bbox": p.bbox,
+                "confidence": p.confidence,
+                "hits": 1,
+                "last_seen": ts_sec,
+                "alerted": False,
+            }
+            updated_tracks.append(new_tr)
+
+    tracker_state["person_tracks"] = updated_tracks
+    tracker_state["next_person_track_id"] = next_id
+    return events
+
+    tracker_state["person_tracks"] = updated_tracks
+    tracker_state["next_person_track_id"] = next_id
+    return events
+
+
 # ─── Master Threat Analysis Pipeline ────────────────────────────────────────
 
 def analyze_frame_threats(
@@ -878,13 +1011,15 @@ def analyze_frame_threats(
     tracker_state: Optional[dict] = None,
     source_tag: str = "Live",
     frame_idx: int = 0,
+    test_mode: Optional[str] = None,
+    camera_id: Optional[str] = None,
+    camera_role: Optional[str] = None,
 ) -> tuple[list[ThreatEvent], list[Detection]]:
     """
     Unified multi-model threat analysis entrypoint.
-    Executes the 3 verified core surveillance capabilities:
-      1. Restricted Zone Intrusion (YOLOv8n Person Tracking + Polygon Geofencing)
-      2. Person Fall Detection (YOLOv8n-pose Keypoint Skeletal Analysis + Temporal Filter)
-      3. Fire Hazard Detection (YOLOv8 Fire Classifier + Chromatic Fallback)
+    Enforces per-camera responsibilities:
+      - Camera 1 (CAM01): Dedicated Person Presence Detection only.
+      - Cameras 2, 3, 4 (and 5): Three core threat detectors (Zone Intrusion, Fall, Fire).
     Returns:
       (threat_events, normal_detections)
     """
@@ -911,26 +1046,60 @@ def analyze_frame_threats(
     if tracker_state is None:
         tracker_state = {}
 
-    # ─── Core Capability 1: Restricted Zone Intrusion ─────────────────────────
+    src_upper = (source_tag or "").upper()
+    cid_upper = (camera_id or tracker_state.get("cam_id") or "").upper()
+    eff_mode = (test_mode or tracker_state.get("test_mode") or "all").lower().strip()
+
+    is_cam1 = (
+        camera_role == "person_only"
+        or tracker_state.get("camera_role") == "person_only"
+        or cid_upper == "CAM01"
+        or "CAM01" in src_upper
+        or "CAM-01" in src_upper
+        or eff_mode == "person_detected"
+    )
+
+    # ─── Camera 1: Person Detection Only ─────────────────────────────────────
+    if is_cam1:
+        person_events = update_person_presence(
+            persons, ts_sec, tracker_state,
+            source_tag=source_tag, frame_idx=frame_idx, min_conf=max(0.50, s.yolo_conf),
+            w_img=w_img, h_img=h_img
+        )
+        threat_events.extend(person_events)
+
+        alerted_bboxes = {ev.bbox for ev in person_events}
+        for p in persons:
+            if p.bbox not in alerted_bboxes:
+                normal_objects.append(p)
+
+        return threat_events, normal_objects
+
+    # ─── Cameras 2, 3, 4 (and 5): Three Core Threat Detectors ────────────────
+    eval_zone = eff_mode in ("all", "zone_intrusion", "zone") and s.restricted_zone_enabled
+    eval_fall = eff_mode in ("all", "fall_detected", "fall") and s.fall_detection_enabled
+    eval_fire = eff_mode in ("all", "fire", "fire_smoke") and s.fire_detection_enabled
+
+    # 1. Restricted Zone Intrusion (Polygon Geofencing)
     zone_events: list[ThreatEvent] = []
-    if s.restricted_zone_enabled:
+    if eval_zone:
         zone_events, _ = update_person_trajectories_and_zones(
             persons, ts_sec, tracker_state, w_img, h_img,
             source_tag=source_tag, frame_idx=frame_idx
         )
         threat_events.extend(zone_events)
 
-    # ─── Core Capability 2: Person Fall Detection (YOLOv8-pose) ───────────────
+    # 2. Person Fall Detection (YOLOv8-pose)
     fall_events: list[ThreatEvent] = []
-    if s.fall_detection_enabled:
+    if eval_fall:
         fall_events, skeletons = detect_falls_with_pose(
             frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
         )
         threat_events.extend(fall_events)
         tracker_state["latest_skeletons"] = skeletons
 
-    # ─── Core Capability 3: Active Fire Hazard Detection ──────────────────────
-    if s.fire_detection_enabled:
+    # 3. Active Fire Hazard Detection (YOLOv8 Fire Classifier)
+    if eval_fire:
         fire_events = detect_fire_and_smoke(
             frame_bgr, ts_sec=ts_sec, tracker_state=tracker_state, source_tag=source_tag, frame_idx=frame_idx
         )
@@ -953,6 +1122,7 @@ def draw_security_hud(
     threat_events: list[ThreatEvent],
     draw_zone: bool = True,
     tracker_state: Optional[dict] = None,
+    is_cam1: bool = False,
 ) -> np.ndarray:
     """
     Renders professional CCTV surveillance HUD with distinct threat badges.
@@ -961,10 +1131,20 @@ def draw_security_hud(
     h_img, w_img = canvas.shape[:2]
     s = get_settings()
 
-    # 1. Draw Configurable Restricted Security Polygon Zone
-    if draw_zone and s.restricted_zone_enabled:
+    if is_cam1:
+        cv2.putText(
+            canvas, "CAMERA 1: PERSON PRESENCE MONITORING", (15, 24),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.44, (255, 180, 0), 1, cv2.LINE_AA
+        )
+
+    # 1. Draw Configurable Restricted Security Polygon Zone (Cameras 2-4 only)
+    eff_mode = (tracker_state.get("test_mode") or "all").lower().strip() if tracker_state else "all"
+    is_live = tracker_state.get("is_live", True) if tracker_state else True
+    should_draw_zone = draw_zone and not is_cam1 and s.restricted_zone_enabled and (eff_mode in ("all", "zone_intrusion", "zone"))
+
+    if should_draw_zone:
         active_polygon = tracker_state.get("custom_polygon") if tracker_state else None
-        if active_polygon is None:
+        if active_polygon is None and (is_live or eff_mode in ("zone_intrusion", "zone")):
             active_polygon = s.restricted_polygon
         if active_polygon and len(active_polygon) >= 3:
             poly_pts = get_polygon_pixel_points(active_polygon, w_img, h_img)
@@ -1011,6 +1191,7 @@ def draw_security_hud(
 
     # 4. Draw Active Threat Events (Distinct Colors per Threat Category)
     threat_colors = {
+        "person_detected":   (255, 140, 0),   # Bright Sky Blue/Cyan in BGR
         "fire":              (0, 0, 255),     # Flame Red
         "smoke":             (60, 100, 200),  # Grey-Orange Plume
         "firearm":           (0, 0, 255),     # Crimson Red
