@@ -42,3 +42,4 @@
 - **2026-10-19 (Phase 4: Development and Implementation):** Expanded LiveMonitor UI card grid cleanly displaying configured slots 1-5 with standby state and camera edit triggers.
 - **2026-10-22 (Phase 4: Development and Implementation):** Updated WATCHNET-CAM-01 UI card badges explicitly marking PERSON ONLY alongside Tracking & Cooldown Active.
 - **2026-10-23 (Phase 4: Development and Implementation):** (suppressed) instead of spamming external gateways. Added live FPS badge (e.g., STREAMING 23.3 FPS) and summary telemetry footer bar directly under each streaming camera card.
+- **2026-10-24 (Phase 4: Development and Implementation):** Refined Incident Evidence modal UX so thumbnail clicks load instant annotated frames and offer raw/video toggle tabs cleanly.
