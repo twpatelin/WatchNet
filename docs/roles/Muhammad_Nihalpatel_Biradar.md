@@ -42,3 +42,4 @@
 - **2026-10-19 (Phase 4: Development and Implementation):** Committed clean WatchNet v1.0 independent repository baseline (Initial commit), demo scripts, and enabled five-camera Live Monitoring slot management.
 - **2026-10-22 (Phase 4: Development and Implementation):** Added person presence filtering geometry on Camera 1 (>= 24x42 px, aspect >= 0.45, 2 consistent tracked hits) plus periodic 90-degree sideways probe fallback.
 - **2026-10-23 (Phase 4: Development and Implementation):** Integrated detect_persons_smart pipeline telemetry builder updating active_persons, zone_state, pose_state, fire_state, and summary strings cleanly.
+- **2026-10-24 (Phase 4: Development and Implementation):** Refined close-up seated webcam rejection (bottom 7% frame edge check when hips missing) and mild bending rejection (head above shoulders at angle < 68 deg).
