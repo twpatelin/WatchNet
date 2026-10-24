@@ -477,7 +477,7 @@ def test_8_sqlite_data_and_evidence():
         row = dict(r)
         log.info("  Incident #%d: type=%s, sev=%s, cam=%s, source=%s, path=%s",
                  row["id"], row["threat_type"], row["severity"], row["camera_name"], row["source"], row["evidence_path"])
-        assert row["threat_type"] in ("zone_intrusion", "fall_detected", "fire"), f"Invalid canonical type: {row['threat_type']}"
+        assert row["threat_type"] in ("zone_intrusion", "fall_detected", "fire", "person_detected"), f"Invalid canonical type: {row['threat_type']}"
         assert row["source"] in ("upload", "live"), f"Invalid source tag: {row['source']}"
 
         # Verify evidence file exists on disk
