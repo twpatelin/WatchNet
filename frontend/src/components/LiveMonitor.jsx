@@ -956,8 +956,8 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         </div>
         <div>
           <span className="text-slate-500 block text-[10px]">ENGINES</span>
-          <span className="text-slate-300 truncate block" title={(dbCamera.assigned_detectors || (isCam1 ? ['Person Presence'] : ['Zone', 'Fall', 'Fire'])).join(', ')}>
-            {isCam1 ? 'Person (YOLOv8n)' : 'Zone · Fall · Fire'}
+          <span className="text-slate-300 truncate block" title={(dbCamera.assigned_detectors || (isCam1 ? ['Person Presence'] : (savedZone?.length >= 3 ? ['Zone Intrusion', 'Fall', 'Fire'] : ['Fall Detection', 'Fire Detection', 'Zone Intrusion (Disabled)'] ))).join(', ')}>
+            {isCam1 ? 'Person (YOLOv8n)' : (savedZone?.length >= 3 ? 'Zone · Fall · Fire' : 'Fall · Fire (No Zone)')}
           </span>
         </div>
       </div>
