@@ -36,6 +36,7 @@ def init_db(db_path: Path) -> None:
             source_type TEXT    NOT NULL DEFAULT 'upload',   -- upload | webcam | rtsp
             source_url  TEXT    NOT NULL DEFAULT '',
             restricted_zone TEXT NOT NULL DEFAULT '',        -- JSON array of normalized polygon points [[x,y],...]
+            rotation    INTEGER NOT NULL DEFAULT 0,          -- 0 | 90 | 180 | 270 degrees clockwise
             is_operational INTEGER NOT NULL DEFAULT 1,       -- 1 = operational channel, 0 = test fixture
             active      INTEGER NOT NULL DEFAULT 1,
             created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
@@ -66,7 +67,12 @@ def init_db(db_path: Path) -> None:
             frame_number    INTEGER NOT NULL DEFAULT 0,
             timestamp_sec   REAL    NOT NULL DEFAULT 0.0,
             evidence_path   TEXT    NOT NULL DEFAULT '',    -- relative path to saved frame
+            raw_evidence_path TEXT  NOT NULL DEFAULT '',    -- relative path to unannotated raw frame
             thumbnail_path  TEXT    NOT NULL DEFAULT '',
+            video_path      TEXT    NOT NULL DEFAULT '',    -- relative path to recorded video clip
+            video_duration_sec REAL NOT NULL DEFAULT 0.0,
+            video_status    TEXT    NOT NULL DEFAULT 'none', -- none | recording | ready | failed
+            zone_info       TEXT    NOT NULL DEFAULT '',    -- JSON string of restricted zone polygon if applicable
             bbox_x1         REAL,
             bbox_y1         REAL,
             bbox_x2         REAL,
@@ -96,6 +102,14 @@ def init_db(db_path: Path) -> None:
             conn.execute("ALTER TABLE cameras ADD COLUMN is_operational INTEGER NOT NULL DEFAULT 1")
             conn.execute("UPDATE cameras SET is_operational = 1 WHERE name LIKE 'WATCHNET-CAM-%'")
             conn.execute("UPDATE cameras SET is_operational = 0 WHERE name NOT LIKE 'WATCHNET-CAM-%'")
+        if "username" not in cols:
+            conn.execute("ALTER TABLE cameras ADD COLUMN username TEXT NOT NULL DEFAULT ''")
+        if "password" not in cols:
+            conn.execute("ALTER TABLE cameras ADD COLUMN password TEXT NOT NULL DEFAULT ''")
+        if "device_index" not in cols:
+            conn.execute("ALTER TABLE cameras ADD COLUMN device_index INTEGER DEFAULT NULL")
+        if "rotation" not in cols:
+            conn.execute("ALTER TABLE cameras ADD COLUMN rotation INTEGER NOT NULL DEFAULT 0")
 
         # Migration check for videos table
         v_cols = [r[1] for r in conn.execute("PRAGMA table_info(videos)").fetchall()]
@@ -110,12 +124,28 @@ def init_db(db_path: Path) -> None:
             conn.execute("ALTER TABLE incidents ADD COLUMN is_operational INTEGER NOT NULL DEFAULT 1")
         if "provenance" not in i_cols:
             conn.execute("ALTER TABLE incidents ADD COLUMN provenance TEXT NOT NULL DEFAULT 'operational'")
+        if "raw_evidence_path" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN raw_evidence_path TEXT NOT NULL DEFAULT ''")
+        if "video_path" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN video_path TEXT NOT NULL DEFAULT ''")
+        if "video_duration_sec" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN video_duration_sec REAL NOT NULL DEFAULT 0.0")
+        if "video_status" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN video_status TEXT NOT NULL DEFAULT 'none'")
+        if "zone_info" not in i_cols:
+            conn.execute("ALTER TABLE incidents ADD COLUMN zone_info TEXT NOT NULL DEFAULT ''")
 
         # Re-sync operational vs legacy classifications
+        # Mark historical smoke incidents as legacy_smoke (smoke detection is discontinued)
+        conn.execute("""
+            UPDATE incidents
+            SET is_operational = 0, provenance = 'legacy_smoke'
+            WHERE threat_type = 'smoke'
+        """)
         conn.execute("""
             UPDATE incidents
             SET is_operational = 0, provenance = 'legacy_unsupported'
-            WHERE threat_type NOT IN ('person_detected', 'zone_intrusion', 'fall_detected', 'fire')
+            WHERE threat_type NOT IN ('person_detected', 'zone_intrusion', 'fall_detected', 'fire', 'smoke')
         """)
         conn.execute("""
             UPDATE incidents
@@ -132,7 +162,6 @@ def init_db(db_path: Path) -> None:
             SET is_operational = 0, provenance = 'false_positive'
             WHERE id = 110 
                OR (threat_type = 'person_detected' AND confidence < 0.50)
-               OR (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-05')
                OR (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-01')
                OR id IN (104, 105, 106, 117, 118, 119, 120, 121, 122, 126, 128, 129)
         """)
@@ -144,7 +173,7 @@ def init_db(db_path: Path) -> None:
               AND camera_name LIKE 'WATCHNET-CAM-%'
               AND id != 110
               AND NOT (threat_type = 'person_detected' AND confidence < 0.50)
-              AND NOT (threat_type = 'zone_intrusion' AND camera_name IN ('WATCHNET-CAM-05', 'WATCHNET-CAM-01'))
+              AND NOT (threat_type = 'zone_intrusion' AND camera_name = 'WATCHNET-CAM-01')
               AND id NOT IN (104, 105, 106, 117, 118, 119, 120, 121, 122, 126, 128, 129)
         """)
 
