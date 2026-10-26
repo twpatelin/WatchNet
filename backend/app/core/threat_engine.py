@@ -193,10 +193,39 @@ def detect_fire_and_smoke(
 
                     if "fire" in label_name:
                         if conf >= s.fire_conf_min:
-                            log.info(
-                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED | DB Candidate: YES",
-                                source_tag, frame_idx, conf * 100, x1, y1, x2, y2
-                            )
+                            # Apply multi-frame temporal confirmation
+                            if tracker_state is not None:
+                                fire_hist = tracker_state.setdefault("fire_hits", [])
+                                if not any(abs(h[0] - ts_sec) < 0.05 for h in fire_hist):
+                                    fire_hist.append((ts_sec, conf, (x1, y1, x2, y2)))
+                                window = s.fire_temporal_window_sec
+                                recent_hits = [h for h in fire_hist if ts_sec - h[0] <= window]
+                                tracker_state["fire_hits"] = recent_hits
+
+                                if len(recent_hits) < s.fire_min_hits:
+                                    log.info(
+                                        "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: pending temporal confirmation, %d/%d hits in %.1fs) | DB Candidate: NO",
+                                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, len(recent_hits), s.fire_min_hits, window
+                                    )
+                                    continue
+                                else:
+                                    log.info(
+                                        "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED (Temporal confirmed %d/%d hits in %.1fs) | DB Candidate: YES",
+                                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, len(recent_hits), s.fire_min_hits, window
+                                    )
+                            else:
+                                # Standalone frame unit testing without tracker_state: require high confidence
+                                if conf < 0.60:
+                                    log.info(
+                                        "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: standalone frame conf < 60%%) | DB Candidate: NO",
+                                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                                    )
+                                    continue
+                                log.info(
+                                    "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED | DB Candidate: YES",
+                                    source_tag, frame_idx, conf * 100, x1, y1, x2, y2
+                                )
+
                             events.append(
                                 ThreatEvent(
                                     threat_type="fire",
@@ -586,6 +615,33 @@ def detect_falls_with_pose(
                 )
                 continue
 
+            # Check 1b: Camera rotation / sideways orientation detection (e.g. phone mounted in portrait, streaming landscape)
+            sho_dx = abs(rs[0] - ls[0])
+            sho_dy = abs(rs[1] - ls[1])
+            is_sideways_orientation = (has_shoulders and sho_dy > 1.35 * max(sho_dx, 1.0))
+            if is_sideways_orientation and has_hips:
+                mid_sho_x = (ls[0] + rs[0]) / 2.0
+                mid_hip_x = (lh[0] + rh[0]) / 2.0
+                mid_sho_y = (ls[1] + rs[1]) / 2.0
+                mid_hip_y = (lh[1] + rh[1]) / 2.0
+
+                head_pts_x = [float(kp[i][0]) for i in range(5) if float(kp_c[i]) > 0.20]
+                if head_pts_x:
+                    avg_head_x = sum(head_pts_x) / len(head_pts_x)
+                    # Ordered along X axis: head -> shoulders -> hips indicates upright posture along phone body axis
+                    is_aligned_spine = (avg_head_x < mid_sho_x < mid_hip_x) or (avg_head_x > mid_sho_x > mid_hip_x)
+                    t_dx = abs(mid_sho_x - mid_hip_x)
+                    t_dy = abs(mid_sho_y - mid_hip_y)
+                    effective_angle = math.degrees(math.atan2(t_dy, max(t_dx, 1e-4)))
+                    effective_aspect = bh / max(bw, 1.0)  # in rotated frame, width along Y, height along X
+
+                    if is_aligned_spine and effective_angle < 45.0 and effective_aspect < 1.10:
+                        log.info(
+                            "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: upright posture in rotated camera view, spine angle=%.1f deg, effective_aspect=%.2f) | DB Candidate: NO",
+                            source_tag, frame_idx, conf * 100, x1, y1, x2, y2, effective_angle, effective_aspect
+                        )
+                        continue
+
             # Check 2: Head vertical position relative to shoulders
             head_pts_y = [float(kp[i][1]) for i in range(5) if float(kp_c[i]) > 0.20]
             shoulder_pts_y = [float(kp[i][1]) for i in (5, 6) if float(kp_c[i]) > 0.20]
@@ -675,7 +731,7 @@ def detect_falls_with_pose(
                         )
                         continue
 
-                fall_confidence = min(0.98, max(conf, 0.65) * (1.0 + min(aspect_ratio - 1.0, 0.5) * 0.3))
+                fall_confidence = min(0.96, max(conf, 0.60) * (1.0 + min(max(0.0, aspect_ratio - 1.2), 0.5) * 0.15))
                 skeletons[-1]["is_fall"] = True
 
                 log.info(
@@ -721,8 +777,8 @@ def _calc_bbox_iou(box1: tuple, box2: tuple) -> float:
 
 
 def is_point_inside_polygon(pt: tuple[float, float], poly_pts: np.ndarray) -> bool:
-    dist = cv2.pointPolygonTest(poly_pts, (float(pt[0]), float(pt[1])), False)
-    return dist >= 0
+    dist = cv2.pointPolygonTest(poly_pts, (float(pt[0]), float(pt[1])), True)
+    return dist >= -2.0
 
 
 def update_person_trajectories_and_zones(
@@ -761,8 +817,8 @@ def update_person_trajectories_and_zones(
         x1, y1, x2, y2 = p.bbox
         if p.confidence < min_p_conf or (x2 - x1) < 20 or (y2 - y1) < 35:
             continue
-        cx = (x1 + x2) / 2.0
-        cy = y2
+        cx = max(0.0, min(float(w_img - 1), (x1 + x2) / 2.0))
+        cy = max(0.0, min(float(h_img - 1), y2))
         in_zone = is_point_inside_polygon((cx, cy), poly_pts)
         current_items.append({"cx": cx, "cy": cy, "det": p, "in_zone": in_zone})
 
@@ -801,24 +857,29 @@ def update_person_trajectories_and_zones(
             # Zone intrusion occurs when crossing into zone
             if s.restricted_zone_enabled:
                 if curr_in_zone and not track.get("alerted_zone", False):
-                    track["alerted_zone"] = True
-                    log.info(
-                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d crossed boundary at (%d,%d)) | DB Candidate: YES",
-                        source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, track["id"], int(item["cx"]), int(item["cy"])
-                    )
-                    zone_events.append(
-                        ThreatEvent(
-                            threat_type="zone_intrusion",
-                            label=f"Restricted Zone Intrusion (Track #{track['id']})",
-                            severity="high",
-                            confidence=round(item["det"].confidence, 3),
-                            bbox=item["det"].bbox,
-                            details=f"Track #{track['id']} crossed security boundary at ({int(item['cx'])}, {int(item['cy'])})",
-                            extra={"track_id": track["id"], "model": "yolov8n_zone"},
+                    last_alert_ts = track.get("last_zone_alert_ts", 0.0)
+                    if last_alert_ts == 0.0 or (ts_sec - last_alert_ts >= 3.0):
+                        track["alerted_zone"] = True
+                        track["last_zone_alert_ts"] = ts_sec
+                        log.info(
+                            "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Class: zone_intrusion | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d crossed boundary at (%d,%d)) | DB Candidate: YES",
+                            source_tag, frame_idx, item["det"].confidence * 100, item["det"].bbox, track["id"], int(item["cx"]), int(item["cy"])
                         )
-                    )
+                        zone_events.append(
+                            ThreatEvent(
+                                threat_type="zone_intrusion",
+                                label=f"Restricted Zone Intrusion (Track #{track['id']})",
+                                severity="high",
+                                confidence=round(item["det"].confidence, 3),
+                                bbox=item["det"].bbox,
+                                details=f"Track #{track['id']} crossed security boundary at ({int(item['cx'])}, {int(item['cy'])})",
+                                extra={"track_id": track["id"], "model": "yolov8n_zone"},
+                            )
+                        )
                 elif not curr_in_zone and track.get("alerted_zone", False):
+                    # Reset alerted flag so genuine re-entry is immediately detected upon stepping back in
                     track["alerted_zone"] = False
+                    track["exit_ts"] = ts_sec
 
             track["in_zone"] = curr_in_zone
             updated_tracks.append(track)
@@ -869,6 +930,7 @@ def update_person_trajectories_and_zones(
                 "positions": [(item["cx"], item["cy"], ts_sec)],
                 "in_zone": curr_in_zone,
                 "alerted_zone": alerted_zone,
+                "last_zone_alert_ts": ts_sec if alerted_zone else 0.0,
                 "alerted_loiter": False,
             })
 
