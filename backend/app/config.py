@@ -69,15 +69,9 @@ class Settings(BaseSettings):
 
     # Security rules for behavioral analytics
     restricted_zone_enabled: bool = True
-    # Normalized coordinates [x1, y1, x2, y2] for central surveillance security zone (0.0 - 1.0)
-    restricted_zone_box: tuple[float, float, float, float] = (0.20, 0.20, 0.80, 0.85)
-    # Configurable polygon coordinates [(x, y), ...] in normalized space (0.0 - 1.0)
-    restricted_polygon: list[tuple[float, float]] = [
-        (0.20, 0.20),
-        (0.80, 0.20),
-        (0.80, 0.85),
-        (0.20, 0.85),
-    ]
+    # Normalized coordinates [(x, y), ...] in normalized space (0.0 - 1.0).
+    # STRICT RULE: No global/default polygon. A camera must have an explicitly saved zone in SQLite.
+    restricted_polygon: list[tuple[float, float]] = []
 
     # Threat model configurations — Core Supported Categories
     fire_detection_enabled: bool = True

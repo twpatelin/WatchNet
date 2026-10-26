@@ -184,10 +184,11 @@ def _process_frame_ai(
     status.cached_threats = threat_events
     status.cached_detections = normal_objects
 
-    # 3. Render Annotated Security HUD Frame
+    # 3. Render Annotated Security HUD Frame (only draw zone if camera has an explicitly configured polygon)
+    has_zone = bool(status.restricted_polygon and len(status.restricted_polygon) >= 3)
     annotated_frame = draw_security_hud(
         frame_bgr, normal_objects, threat_events,
-        draw_zone=s.restricted_zone_enabled and not is_cam1,
+        draw_zone=s.restricted_zone_enabled and not is_cam1 and has_zone,
         tracker_state=status.tracker_state,
         is_cam1=is_cam1
     )
@@ -564,10 +565,11 @@ class RtspWorker(threading.Thread):
                     else:
                         # Quick HUD overlay using cached detections for smooth display
                         is_cam1_worker = (s.cam_id == "CAM01" or "CAM-01" in s.name or "CAM01" in s.name)
+                        has_zone_worker = bool(s.restricted_polygon and len(s.restricted_polygon) >= 3)
                         if s.cached_threats or s.cached_detections:
                             annotated = draw_security_hud(
                                 frame, s.cached_detections, s.cached_threats,
-                                draw_zone=get_settings().restricted_zone_enabled and not is_cam1_worker,
+                                draw_zone=get_settings().restricted_zone_enabled and not is_cam1_worker and has_zone_worker,
                                 tracker_state=s.tracker_state,
                                 is_cam1=is_cam1_worker,
                             )
@@ -670,9 +672,7 @@ def start_camera(
         if restricted_polygon and len(restricted_polygon) >= 3:
             norm_poly = [(float(p[0]), float(p[1])) for p in restricted_polygon]
 
-        init_tracker = {}
-        if norm_poly:
-            init_tracker["custom_polygon"] = norm_poly
+        init_tracker = {"custom_polygon": norm_poly}
 
         st = CameraStatus(
             cam_id=cam_id,
@@ -704,7 +704,7 @@ def set_camera_zone(cam_id: str, polygon: Optional[list] = None) -> None:
                 st.tracker_state["custom_polygon"] = norm_poly
             else:
                 st.restricted_polygon = None
-                st.tracker_state["custom_polygon"] = []
+                st.tracker_state["custom_polygon"] = None
             # Reset zone alert state on tracks so new area takes effect immediately
             for trk in st.tracker_state.get("tracks", []):
                 trk["alerted_zone"] = False
@@ -746,7 +746,7 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
                     except Exception:
                         poly = None
                 norm_poly = [(float(p[0]), float(p[1])) for p in poly] if poly and len(poly) >= 3 else None
-                init_tracker = {"custom_polygon": norm_poly} if norm_poly else {}
+                init_tracker = {"custom_polygon": norm_poly}
                 st = CameraStatus(
                     cam_id=cam_id,
                     name=row["name"],
@@ -758,6 +758,9 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
                     tracker_state=init_tracker,
                 )
                 _cameras[cam_id] = st
+        else:
+            # Sync tracker_state custom_polygon strictly with st.restricted_polygon
+            st.tracker_state["custom_polygon"] = st.restricted_polygon
 
     if st is None or not st.running:
         log.warning("[%s] Frame pushed but camera not running (status=%s)", cam_id, "None" if st is None else "stopped")

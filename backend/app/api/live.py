@@ -232,7 +232,15 @@ def list_cameras(
                 zone = None
 
         is_cam1 = ("CAM-01" in row["name"] or "CAM01" in row["name"] or cam_id == "CAM01")
-        assigned = ["Person Presence (YOLOv8n)"] if is_cam1 else ["Zone Intrusion", "Fall Detection (Pose)", "Fire Detection"]
+        has_zone_configured = bool(zone and len(zone) >= 3)
+        if is_cam1:
+            assigned = ["Person Presence (YOLOv8n)"]
+        else:
+            assigned = ["Fall Detection (Pose)", "Fire Detection"]
+            if has_zone_configured:
+                assigned.insert(0, f"Zone Intrusion ({len(zone)} pts)")
+            else:
+                assigned.append("Zone Intrusion (Disabled - No Zone)")
         capture_status = "streaming" if live.get("connected") else ("error" if live.get("error") else ("ready" if row["source_type"] == "webcam_push" else "disconnected"))
 
         result.append({
