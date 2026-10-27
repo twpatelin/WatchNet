@@ -47,14 +47,23 @@ def _load_model():
     return _model
 
 
-def detect_frame(frame_bgr: np.ndarray, conf: float = 0.35) -> list[Detection]:
+def detect_frame(
+    frame_bgr: np.ndarray,
+    conf: float = 0.35,
+    imgsz: int = 480,
+    classes: Optional[list[int]] = None,
+) -> list[Detection]:
     """
     Run YOLOv8 inference on a single BGR frame.
+    Supports resolution scaling (imgsz) and class filtering (classes) for CPU optimization.
     Returns a list of Detection objects.
     """
     try:
         model = _load_model()
-        results = model.predict(frame_bgr, conf=conf, verbose=False)
+        predict_kwargs = {"conf": conf, "imgsz": imgsz, "verbose": False}
+        if classes is not None:
+            predict_kwargs["classes"] = classes
+        results = model.predict(frame_bgr, **predict_kwargs)
         detections: list[Detection] = []
         for r in results:
             for box in r.boxes:
