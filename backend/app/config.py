@@ -75,7 +75,9 @@ class Settings(BaseSettings):
 
     # Threat model configurations — Core Supported Categories
     fire_detection_enabled: bool = True
-    fire_conf_min: float = 0.45
+    fire_conf_min: float = 0.50
+    fire_temporal_window_sec: float = 2.5
+    fire_min_hits: int = 2
 
     fall_detection_enabled: bool = True
     fall_torso_angle_min_deg: float = 58.0   # torso orientation >= 58 degrees from vertical

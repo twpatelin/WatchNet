@@ -202,15 +202,21 @@ def _process_frame_ai(
         if ev.threat_type not in s.alert_threat_types:
             continue
 
-        # Cooldown check: avoid duplicate alerts for continuous event
-        last_alert = status.last_incident_ts.get(ev.threat_type, 0.0)
-        if now - last_alert < s.incident_cooldown_sec:
+        # Cooldown check: avoid duplicate alerts for continuous event.
+        # For zone_intrusion and person_detected, track cooldown per track_id so new/different intruders are never blocked!
+        cooldown_key = f"zone_{ev.extra.get('track_id')}" if (ev.threat_type == "zone_intrusion" and ev.extra.get("track_id")) else ev.threat_type
+        if ev.threat_type == "person_detected" and ev.extra.get("track_id"):
+            cooldown_key = f"person_{ev.extra.get('track_id')}"
+
+        last_alert = status.last_incident_ts.get(cooldown_key, 0.0)
+        cooldown_sec = 3.5 if ("zone_" in cooldown_key or "person_" in cooldown_key) else s.incident_cooldown_sec
+        if now - last_alert < cooldown_sec:
             log.info(
                 "[DIAGNOSTIC] [%s #%d] Model: %s | Class: %s | Conf: %.1f%% | BBox: %s | Decision: REJECTED (Reason: incident cooldown active, %.1fs < %.1fs) | Saved to DB: NO",
-                status.name, frame_idx, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, now - last_alert, s.incident_cooldown_sec
+                status.name, frame_idx, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, now - last_alert, cooldown_sec
             )
             continue
-        status.last_incident_ts[ev.threat_type] = now
+        status.last_incident_ts[cooldown_key] = now
 
         # Generate Evidence & Thumbnail file paths
         ts_str = f"{int(ts_sec // 60):02d}m{int(ts_sec % 60):02d}s"
@@ -466,20 +472,53 @@ class RtspWorker(threading.Thread):
         frame_idx = 0
 
         while s.running:
+            if not s.source_url or not s.source_url.strip():
+                s.connected = False
+                s.error = "No stream URL configured. Click the gear icon to set phone IP/URL."
+                _broadcast(s.cam_id, {
+                    "type": "status",
+                    "cam_id": s.cam_id,
+                    "connected": False,
+                    "error": s.error,
+                })
+                time.sleep(self.RECONNECT_DELAY_SEC)
+                continue
+
             # Resolve candidate stream URLs
             candidates = normalize_stream_url(s.source_url)
             effective_url = candidates[0] if candidates else s.source_url
 
+            # Fast TCP socket pre-check on primary host to avoid 30s OpenCV Windows hang
+            parsed = urllib.parse.urlparse(effective_url)
+            if parsed.hostname and parsed.scheme in ("http", "https", "rtsp"):
+                default_port = 554 if parsed.scheme == "rtsp" else 8080
+                port = parsed.port or default_port
+                import socket
+                try:
+                    with socket.create_connection((parsed.hostname, port), timeout=1.2):
+                        pass
+                except Exception as conn_err:
+                    s.connected = False
+                    s.error = f"Cannot reach {parsed.hostname}:{port}. Ensure phone is on hotspot and WebCap is running."
+                    _broadcast(s.cam_id, {
+                        "type": "status",
+                        "cam_id": s.cam_id,
+                        "connected": False,
+                        "error": s.error,
+                    })
+                    time.sleep(self.RECONNECT_DELAY_SEC)
+                    continue
+
             cap = None
             opened = False
 
-            # Try candidate stream endpoints
-            for cand in candidates:
+            # Try candidate stream endpoints (limit to top 3 to prevent long delays)
+            for cand in candidates[:3]:
                 if not s.running:
                     break
                 test_cap = cv2.VideoCapture(cand)
-                test_cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 4000)
-                test_cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 3500)
+                test_cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 3000)
+                test_cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 2500)
                 test_cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
                 if test_cap.isOpened():
@@ -778,6 +817,19 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
     st.connected = True
     st.error = None
 
+    # Track rolling push FPS
+    fps_times = getattr(st, "_push_fps_times", None)
+    if fps_times is None:
+        fps_times = []
+        setattr(st, "_push_fps_times", fps_times)
+    fps_times.append(now)
+    cutoff = now - 2.5
+    st._push_fps_times = [t for t in fps_times if t >= cutoff]
+    if len(st._push_fps_times) > 1:
+        span = st._push_fps_times[-1] - st._push_fps_times[0]
+        if span > 0.05:
+            st.fps_actual = round((len(st._push_fps_times) - 1) / span, 1)
+
     try:
         events, ann_jpeg = _process_frame_ai(
             st, db_camera_id, frame, st.frame_count, now
@@ -794,7 +846,7 @@ def push_webcam_frame(cam_id: str, jpeg_bytes: bytes, db_camera_id: int) -> list
             "type": "heartbeat",
             "cam_id": cam_id,
             "frame": st.frame_count,
-            "fps": 0,
+            "fps": st.fps_actual,
             "ts": round(now, 1),
         })
         return events
