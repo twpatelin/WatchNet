@@ -483,7 +483,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             if (msg.error) setErrorMsg(msg.error);
           }
         } else if (msg.type === 'heartbeat') {
-          if (!isWebcam) setFps(msg.fps || 0);
+          setFps(msg.fps || 0);
           setStatus('live');
           setErrorMsg(null);
         } else if (msg.type === 'detection') {

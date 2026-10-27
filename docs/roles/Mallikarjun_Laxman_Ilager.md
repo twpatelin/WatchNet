@@ -44,3 +44,4 @@
 - **2026-10-23 (Phase 4: Development and Implementation):** (suppressed) instead of spamming external gateways. Added live FPS badge (e.g., STREAMING 23.3 FPS) and summary telemetry footer bar directly under each streaming camera card.
 - **2026-10-24 (Phase 4: Development and Implementation):** Refined Incident Evidence modal UX so thumbnail clicks load instant annotated frames and offer raw/video toggle tabs cleanly.
 - **2026-10-26 (Phase 4: Development and Implementation):** Fixed ReferenceError: triggerSiren runtime crash and added LiveErrorBoundary error containment around Live Monitoring cards plus SVG normalized polygon Draw Zone fixes.
+- **2026-10-27 (Phase 4: Development and Implementation):** SMS episode state transitions under rapid triggers. Tested multi-camera live grid with simultaneous Android streams + webcam card, confirming warning vs critical banner color states.
