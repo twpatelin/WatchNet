@@ -66,6 +66,21 @@ export const acknowledgeIncident = (id, notes = '') =>
 // ---- URL helpers ----
 export const evidenceUrl = (path) => path ? `/${path}` : null;
 export const thumbnailUrl = (path) => path ? `/${path}` : null;
+export const videoUrl = (path, incidentId = null) => {
+  if (incidentId) {
+    const token = localStorage.getItem('watchnet_token') || '';
+    return `/api/incidents/${incidentId}/video?token=${token}`;
+  }
+  return path ? `/${path}` : null;
+};
+export const downloadEvidenceUrl = (incidentId, raw = false) => {
+  const token = localStorage.getItem('watchnet_token') || '';
+  return `/api/incidents/${incidentId}/evidence/download?raw=${raw}&token=${token}`;
+};
+export const downloadVideoUrl = (incidentId) => {
+  const token = localStorage.getItem('watchnet_token') || '';
+  return `/api/incidents/${incidentId}/video/download?token=${token}`;
+};
 
 // ---- Live Cameras ----
 export const listCameras = (params = { operational_only: true }) =>
@@ -77,11 +92,28 @@ export const updateCamera = (camName, cfg) =>
 export const updateCameraZone = (camName, polygon) =>
   api.put(`/live/cameras/${camName}/zone`, { polygon }).then(r => r.data);
 
-export const testCamera = (camName, url) =>
-  api.post(`/live/cameras/${camName}/test`, url ? { url } : {}).then(r => r.data);
+export const testCamera = (camName, payload) => {
+  const body = typeof payload === 'string' ? { url: payload } : (payload || {});
+  return api.post(`/live/cameras/${camName}/test`, body).then(r => r.data);
+};
 
-export const startCamera = (camName, sourceUrl) =>
-  api.post(`/live/cameras/${camName}/start`, { source_url: sourceUrl }).then(r => r.data);
+export const rotateCamera = (camName, rotation = null, step = null) => {
+  const body = {};
+  if (rotation !== null && rotation !== undefined) body.rotation = rotation;
+  if (step !== null && step !== undefined) body.step = step;
+  return api.post(`/live/cameras/${camName}/rotate`, body).then(r => r.data);
+};
+
+export const getAvailableWebcams = () =>
+  api.get('/live/webcams').then(r => r.data);
+
+export const discoverLocalCameras = () =>
+  api.post('/live/discover').then(r => r.data);
+
+export const startCamera = (camName, payload) => {
+  const body = typeof payload === 'string' ? { source_url: payload } : (payload || {});
+  return api.post(`/live/cameras/${camName}/start`, body).then(r => r.data);
+};
 
 export const stopCamera = (camName) =>
   api.post(`/live/cameras/${camName}/stop`).then(r => r.data);

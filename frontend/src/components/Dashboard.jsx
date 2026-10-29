@@ -63,10 +63,15 @@ export function SeverityBadge({ sev }) {
 }
 
 // ---- Recent incident row ----
-function IncidentRow({ inc }) {
+function IncidentRow({ inc, onNavigate }) {
   const isLive = inc.source === 'live';
+  const hasVideo = Boolean(inc.video_path && inc.video_status !== 'failed');
   return (
-    <div className="flex items-center gap-3 py-2.5 border-b border-slate-800 last:border-0">
+    <div
+      onClick={() => onNavigate && onNavigate('incidents')}
+      className="flex items-center gap-3 py-2.5 border-b border-slate-800 last:border-0 hover:bg-slate-800/40 px-2 rounded-lg cursor-pointer transition-colors"
+      title="Click to view in Incident Log"
+    >
       {/* Thumbnail */}
       {inc.thumbnail_path ? (
         <img
@@ -88,6 +93,11 @@ function IncidentRow({ inc }) {
           <span className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${isLive ? 'bg-red-950/70 text-red-300 border border-red-700/60' : 'bg-slate-700 text-slate-300'}`}>
             {isLive ? '🔴 LIVE' : '📁 UPLOAD'}
           </span>
+          {hasVideo && (
+            <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-medium bg-emerald-950/80 text-emerald-300 border border-emerald-700/60 flex items-center gap-1">
+              📹 Clip
+            </span>
+          )}
           {inc.acknowledged ? (
             <CheckCircle size={12} className="text-green-500" title="Acknowledged" />
           ) : (
@@ -251,15 +261,15 @@ export default function Dashboard({ onNavigate }) {
           <div className="bg-slate-800/70 border border-slate-700/70 rounded-lg p-3.5 space-y-2">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wider text-red-400 flex items-center gap-1.5">
-                <Flame size={15} /> 3. Fire Hazard
+                <Flame size={15} /> 3. Fire Hazard Detection
               </span>
               <span className="text-[10px] font-bold bg-red-900/60 text-red-200 px-2 py-0.5 rounded border border-red-600/50">
-                ACTIVE (CAMS 2–4)
+                ACTIVE (CAMS 2–5)
               </span>
             </div>
-            <p className="text-xs text-slate-300 font-medium">Dedicated YOLOv8n Flame Classifier</p>
+            <p className="text-xs text-slate-300 font-medium">Dedicated YOLOv8 Flame Detection</p>
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Fine-tuned neural flame detection (&gt;= 45% conf). Zero false alerts on normal indoor scenes; smoke and weapons disabled for demo stability.
+              Neural flame detection with multi-frame temporal confirmation and chromatic fallback. Zero false alerts on normal indoor scenes.
             </p>
           </div>
         </div>
@@ -267,7 +277,7 @@ export default function Dashboard({ onNavigate }) {
         <div className="mt-3.5 flex items-center gap-2 text-[11px] text-slate-400 bg-slate-900/40 px-3 py-2 rounded-md border border-slate-800">
           <Info size={13} className="text-slate-400 flex-shrink-0" />
           <span>
-            <strong>WatchNet Engine:</strong> Dedicated models run locally on your laptop without cloud latency. Camera 1 detects person presence; Cameras 2, 3, and 4 independently monitor zone intrusion, falls, and fire hazards.
+            <strong>WatchNet Engine:</strong> Dedicated models run locally on your laptop without cloud latency. Camera 1 detects person presence; Cameras 2–5 independently monitor zone intrusion, falls, and fire hazards.
           </span>
         </div>
       </div>
@@ -325,7 +335,7 @@ export default function Dashboard({ onNavigate }) {
                   <div className="flex items-center justify-between">
                     <span className="text-slate-500">Role</span>
                     <span className={isCam1 ? 'text-blue-400 font-semibold' : 'text-amber-300 font-semibold'}>
-                      {isCam1 ? '👤 Person Only' : '🛡️ Threats'}
+                      {isCam1 ? '👤 Person Only' : '🛡️ Threats (Zone, Fall, Fire)'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -381,7 +391,7 @@ export default function Dashboard({ onNavigate }) {
         />
       </div>
 
-      {/* By threat type — strictly 4 supported categories */}
+      {/* By threat type — strictly 4 operational categories */}
       <div className="bg-surface border border-slate-700 rounded-xl p-5">
         <div className="flex items-center justify-between mb-4">
           <h3 className="text-white font-semibold flex items-center gap-2">
@@ -395,9 +405,9 @@ export default function Dashboard({ onNavigate }) {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
           {[
             { key: 'person_detected', label: 'Person Presence', role: 'Camera 1 Only' },
-            { key: 'zone_intrusion',  label: 'Zone Intrusion',  role: 'Cameras 2–4' },
-            { key: 'fall_detected',   label: 'Fall Detected',   role: 'Cameras 2–4' },
-            { key: 'fire',            label: 'Fire Hazard',     role: 'Cameras 2–4' },
+            { key: 'zone_intrusion',  label: 'Zone Intrusion',  role: 'Cameras 2–5' },
+            { key: 'fall_detected',   label: 'Fall Detected',   role: 'Cameras 2–5' },
+            { key: 'fire',            label: 'Fire Hazard',     role: 'Cameras 2–5' },
           ].map(({ key, label, role }) => {
             const count = stats?.by_type?.[key] ?? 0;
             return (
@@ -443,7 +453,7 @@ export default function Dashboard({ onNavigate }) {
           </div>
         ) : (
           <div>
-            {recent.map((inc) => <IncidentRow key={inc.id} inc={inc} />)}
+            {recent.map((inc) => <IncidentRow key={inc.id} inc={inc} onNavigate={onNavigate} />)}
           </div>
         )}
       </div>
