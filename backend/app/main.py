@@ -11,6 +11,15 @@ import logging
 import threading
 from pathlib import Path
 
+# Optimize CPU inference threading to avoid thread oversubscription across multi-camera workers
+try:
+    import torch
+    import cv2
+    torch.set_num_threads(2)
+    cv2.setNumThreads(2)
+except Exception:
+    pass
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles

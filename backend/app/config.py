@@ -59,7 +59,7 @@ class Settings(BaseSettings):
         "motorcycle":   "vehicle",
     }
 
-    # Which incident categories generate verified security alerts (Camera 1: person_detected; Cameras 2-4: zone_intrusion, fall_detected, fire)
+    # Which incident categories generate verified security alerts (Camera 1: person_detected; Cameras 2-5: zone_intrusion, fall_detected, fire)
     alert_threat_types: list[str] = [
         "person_detected",
         "zone_intrusion",
@@ -75,19 +75,21 @@ class Settings(BaseSettings):
 
     # Threat model configurations — Core Supported Categories
     fire_detection_enabled: bool = True
-    fire_conf_min: float = 0.50
-    fire_temporal_window_sec: float = 2.5
-    fire_min_hits: int = 2
+    fire_conf_min: float = 0.65
+    fire_temporal_window_sec: float = 2.0
+    fire_min_hits: int = 3
+
+    # Smoke detection completely removed from operational pipeline
+    smoke_detection_enabled: bool = False
 
     fall_detection_enabled: bool = True
     fall_torso_angle_min_deg: float = 58.0   # torso orientation >= 58 degrees from vertical
-    fall_aspect_ratio_min: float = 1.15      # width / height ratio for prone person
-    fall_min_conf: float = 0.45
+    fall_aspect_ratio_min: float = 1.30      # width / height ratio for prone person
+    fall_min_conf: float = 0.50
     fall_temporal_window_sec: float = 3.0
     fall_min_hits: int = 2
 
     # Unsupported categories explicitly disabled for demo stability
-    smoke_detection_enabled: bool = False
     weapon_detection_enabled: bool = False
     violence_detection_enabled: bool = False
     loitering_enabled: bool = False
@@ -105,8 +107,21 @@ class Settings(BaseSettings):
         "low":      0.0,
     }
 
+    # AI Diagnostic Telemetry Logging Mode (configurable per requirements)
+    ai_diagnostic_logging: bool = True
+    torch_cpu_threads: int = 2          # Prevents thread thrashing across multiple camera workers
+
     # ---- Frame sampling ----
     sample_every_n_frames: int = 15   # analyse 1 frame per second at 15fps
+
+    # ---- Event-Triggered Video Evidence Recording ----
+    video_recording_enabled: bool = True
+    video_pre_event_sec: float = 3.5      # Rolling buffer duration before confirmed threat
+    video_post_event_sec: float = 4.5     # Recording duration after confirmed threat
+    video_max_duration_sec: float = 20.0  # Maximum clip duration for continuous threat
+    video_fps: float = 12.0               # Recording framerate
+    video_format: str = "mp4"             # "mp4" or "webm"
+    video_max_storage_mb: int = 2048      # 2 GB total video evidence budget
 
     # ---- Seed demo users on first startup ----
     seed_demo_users: bool = True
@@ -128,7 +143,13 @@ class Settings(BaseSettings):
         return self.data_dir / "thumbnails"
 
     def ensure_dirs(self) -> None:
-        for d in (self.uploads_dir, self.evidence_dir, self.thumbnails_dir):
+        for d in (
+            self.uploads_dir,
+            self.evidence_dir,
+            self.thumbnails_dir,
+            self.evidence_dir / "videos",
+            self.evidence_dir / "raw",
+        ):
             d.mkdir(parents=True, exist_ok=True)
 
     def severity_for(self, confidence: float) -> str:

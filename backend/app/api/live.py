@@ -33,7 +33,9 @@ from ..database import get_conn
 from ..core.live import (
     get_all_cameras, start_camera, stop_camera,
     push_webcam_frame, get_snapshot, test_stream_url,
-    subscribe, unsubscribe, set_camera_zone,
+    subscribe, unsubscribe, set_camera_zone, set_camera_rotation,
+    detect_available_webcams, discover_local_cameras,
+    _cameras, _cameras_lock,
 )
 
 log = logging.getLogger("watchnet.api.live")
@@ -69,17 +71,32 @@ def _ensure_default_cameras() -> None:
 
 class CameraConfig(BaseModel):
     name: Optional[str] = None
-    source_url: str = ""       # RTSP / MJPEG / WebCap URL for phone cameras; empty for webcam
+    source_url: str = ""       # Dynamic RTSP / MJPEG / WebCap URL for phone cameras
     location: str = ""
     active: bool = True
+    username: Optional[str] = None
+    password: Optional[str] = None
+    device_index: Optional[int] = None
+    rotation: Optional[int] = None  # 0 | 90 | 180 | 270 degrees
+
+
+class RotateRequest(BaseModel):
+    rotation: Optional[int] = None
+    step: Optional[int] = 90
 
 
 class TestUrlRequest(BaseModel):
     url: Optional[str] = None
+    username: Optional[str] = None
+    password: Optional[str] = None
+    device_index: Optional[int] = None
 
 
 class StartRequest(BaseModel):
     source_url: Optional[str] = None   # override DB value if provided
+    username: Optional[str] = None
+    password: Optional[str] = None
+    device_index: Optional[int] = None
 
 
 class ZoneUpdate(BaseModel):
@@ -241,7 +258,21 @@ def list_cameras(
                 assigned.insert(0, f"Zone Intrusion ({len(zone)} pts)")
             else:
                 assigned.append("Zone Intrusion (Disabled - No Zone)")
-        capture_status = "streaming" if live.get("connected") else ("error" if live.get("error") else ("ready" if row["source_type"] == "webcam_push" else "disconnected"))
+        conn_st = live.get("connection_status", "OFFLINE")
+        if not live.get("running"):
+            capture_status = "ready" if row["source_type"] == "webcam_push" else "disconnected"
+            has_source = bool(
+                row["source_url"]
+                or row["source_type"] == "webcam_push"
+                or ("device_index" in row.keys() and row["device_index"] is not None)
+            )
+            conn_st = "CONFIGURED" if has_source else "OFFLINE"
+        elif conn_st in ("STREAMING", "DEGRADED"):
+            capture_status = "streaming"
+        elif conn_st == "CONNECTING":
+            capture_status = "connecting"
+        else:
+            capture_status = "error" if live.get("error") else "disconnected"
 
         result.append({
             "id": row["id"],
@@ -250,22 +281,30 @@ def list_cameras(
             "location": row["location"],
             "source_type": row["source_type"],
             "source_url": row["source_url"],
+            "username": row["username"] if "username" in row.keys() else "",
+            "has_password": bool(row["password"]) if "password" in row.keys() and row["password"] else False,
+            "device_index": row["device_index"] if "device_index" in row.keys() else None,
+            "rotation": live.get("rotation", row["rotation"] if "rotation" in row.keys() else 0),
             "restricted_zone": zone,
             "active": bool(row["active"]),
             "is_operational": bool(row["is_operational"]) if "is_operational" in row.keys() else True,
             # Live overlay & Diagnostics
             "running": live.get("running", False),
             "connected": live.get("connected", False),
+            "connection_status": conn_st,
             "error": live.get("error"),
             "fps": live.get("fps", 0.0),
+            "capture_fps": live.get("capture_fps", 0.0),
+            "inference_fps": live.get("inference_fps", 0.0),
             "frame_count": live.get("frame_count", 0),
-            "inference_status": live.get("inference_status", "idle"),
+            "inference_status": live.get("inference_status", "STANDBY"),
             "inference_error": live.get("inference_error"),
             "capture_status": capture_status,
             "assigned_detectors": assigned,
             "last_inference_time": live.get("last_inference_ts", 0.0),
             "detections_count": live.get("total_detections_count", 0),
             "last_incident": live.get("last_incident"),
+            "telemetry": live.get("telemetry", {}),
         })
     return result
 
@@ -276,16 +315,31 @@ def update_camera(
     cfg: CameraConfig,
     user: dict = Depends(require_operator),
 ):
-    """Update a camera's name, stream URL, location, and enabled/disabled settings."""
+    """Update a camera's name, stream URL, location, username, password, device_index, and active settings."""
     with get_conn() as conn:
         row = _get_camera_row(cam_name)
         if row is None:
             raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
         new_name = cfg.name.strip() if cfg.name and cfg.name.strip() else row["name"]
+        new_user = cfg.username.strip() if cfg.username is not None else (row["username"] if "username" in row.keys() else "")
+        new_pass = cfg.password if cfg.password is not None else (row["password"] if "password" in row.keys() else "")
+        new_idx = cfg.device_index if cfg.device_index is not None else (row["device_index"] if "device_index" in row.keys() else None)
+        new_rot = (int(cfg.rotation) % 360) if cfg.rotation is not None else (row["rotation"] if "rotation" in row.keys() else 0)
         conn.execute(
-            "UPDATE cameras SET name=?, source_url=?, location=?, active=? WHERE id=?",
-            (new_name, cfg.source_url.strip(), cfg.location.strip(), int(cfg.active), row["id"]),
+            "UPDATE cameras SET name=?, source_url=?, location=?, active=?, username=?, password=?, device_index=?, rotation=? WHERE id=?",
+            (new_name, cfg.source_url.strip(), cfg.location.strip(), int(cfg.active), new_user, new_pass, new_idx, new_rot, row["id"]),
         )
+    cam_id = _cam_id_from_name(cam_name)
+    with _cameras_lock:
+        st = _cameras.get(cam_id)
+        if st is not None:
+            st.source_url = cfg.source_url.strip()
+            st.username = new_user
+            st.password = new_pass
+            st.device_index = new_idx
+            st.rotation = new_rot
+            if cfg.name and cfg.name.strip():
+                st.name = cfg.name.strip()
     return {"message": "Camera updated successfully", "name": new_name}
 
 
@@ -296,21 +350,32 @@ def test_camera_url(
     user: dict = Depends(require_operator),
 ):
     """
-    Test the configured RTSP / WebCap / MJPEG URL for this camera.
-    Opens the stream, reads one frame, and returns the result.
-    Does NOT start monitoring — just validates the URL.
+    Test the configured RTSP / WebCap / MJPEG URL or local webcam for this camera.
+    Opens the stream/webcam, reads one frame, and returns the result.
+    Does NOT start monitoring — just validates the connection.
     """
     row = _get_camera_row(cam_name)
     if row is None:
         raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
-    if row["source_type"] == "webcam_push":
-        return {"ok": True, "message": "Webcam (browser push) — ready for local streaming", "resolution": None, "format": "Webcam Push"}
 
-    test_url = (req.url or row["source_url"] or "").strip()
-    if not test_url:
-        raise HTTPException(status_code=400, detail="No stream URL provided or configured for this camera")
+    test_url = (req.url if req.url is not None else (row["source_url"] or "")).strip()
+    test_user = (req.username if req.username is not None else (row["username"] if "username" in row.keys() else "")).strip()
+    test_pass = req.password if req.password is not None else (row["password"] if "password" in row.keys() else "")
+    test_idx = req.device_index if req.device_index is not None else (row["device_index"] if "device_index" in row.keys() else None)
 
-    result = test_stream_url(test_url, timeout=4.0)
+    if row["source_type"] == "webcam_push" and not test_url:
+        test_url = "webcam"
+
+    if not test_url and test_idx is None:
+        raise HTTPException(status_code=400, detail="No stream URL or device index provided or configured for this camera")
+
+    result = test_stream_url(
+        url=test_url,
+        username=test_user,
+        password=test_pass,
+        device_index=test_idx,
+        timeout=4.0,
+    )
     return result
 
 
@@ -328,7 +393,10 @@ def start_monitoring(
     if row is None:
         raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
 
-    source_url = (req.source_url or row["source_url"] or "").strip()
+    source_url = (req.source_url if req.source_url is not None else (row["source_url"] or "")).strip()
+    username = (req.username if req.username is not None else (row["username"] if "username" in row.keys() else "")).strip()
+    password = req.password if req.password is not None else (row["password"] if "password" in row.keys() else "")
+    device_index = req.device_index if req.device_index is not None else (row["device_index"] if "device_index" in row.keys() else None)
     source_type = row["source_type"]
     cam_id = _cam_id_from_name(cam_name)
 
@@ -346,6 +414,8 @@ def start_monitoring(
         except Exception:
             poly = None
 
+    rotation = row["rotation"] if "rotation" in row.keys() else 0
+
     result = start_camera(
         cam_id=cam_id,
         name=cam_name,
@@ -353,10 +423,60 @@ def start_monitoring(
         source_url=source_url,
         db_camera_id=row["id"],
         restricted_polygon=poly,
+        username=username,
+        password=password,
+        device_index=device_index,
+        rotation=rotation,
     )
     if not result["ok"]:
         raise HTTPException(status_code=409, detail=result["error"])
     return {"message": f"Monitoring started for {cam_name}", "cam_id": cam_id}
+
+
+@router.post("/cameras/{cam_name}/rotate")
+def rotate_camera_endpoint(
+    cam_name: str,
+    req: RotateRequest = RotateRequest(),
+    user: dict = Depends(require_operator),
+):
+    """
+    Rotates a camera's incoming stream (0, 90, 180, 270 degrees clockwise).
+    Immediately updates in-memory live stream orientation and persists to SQLite.
+    """
+    row = _get_camera_row(cam_name)
+    if row is None:
+        raise HTTPException(status_code=404, detail=f"Camera '{cam_name}' not found")
+
+    current_rot = row["rotation"] if "rotation" in row.keys() else 0
+    if req.rotation is not None:
+        new_rot = (int(req.rotation) % 360)
+    else:
+        new_rot = (current_rot + (req.step or 90)) % 360
+
+    if new_rot not in (0, 90, 180, 270):
+        new_rot = 0
+
+    cam_id = _cam_id_from_name(cam_name)
+    set_camera_rotation(cam_id, new_rot)
+    return {"ok": True, "cam_id": cam_id, "rotation": new_rot, "name": cam_name}
+
+
+@router.get("/webcams")
+def get_available_webcams_endpoint(
+    user: dict = Depends(get_current_user),
+):
+    """Enumerate available DirectShow host webcams."""
+    devices = detect_available_webcams()
+    return {"devices": devices}
+
+
+@router.post("/discover")
+def discover_cameras_endpoint(
+    user: dict = Depends(require_operator),
+):
+    """Discover IP cameras and phone webcam apps on local subnet / hotspot."""
+    devices = discover_local_cameras(timeout_sec=2.0)
+    return {"discovered": devices}
 
 
 @router.put("/cameras/{cam_name}/zone")
@@ -449,7 +569,7 @@ async def stream_camera(
                 b"--frame\r\n"
                 b"Content-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
             )
-            await asyncio.sleep(0.06)  # ~16 fps streaming rate
+            await asyncio.sleep(0.04)  # ~25 fps smooth streaming rate
 
     return StreamingResponse(
         frame_generator(),
