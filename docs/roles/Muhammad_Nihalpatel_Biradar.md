@@ -48,3 +48,4 @@
 - **2026-10-27 (Phase 4: Development and Implementation):** Upgraded live architecture to decoupled capture thread + single-slot AI worker handoff (_pending_ai), verified camera-specific polygon rules, and stabilized 5-camera monitoring.
 - **2026-10-28 (Phase 4: Development and Implementation):** Benchmarked baseline vs optimized interleaved AI inference (384 px fire / 640 px pose alternating ticks) with torch.set_num_threads(2) across 5 streams.
 - **2026-10-29 (Phase 4: Development and Implementation):** Refined Channel 1 periodic 90-degree orientation probe recovery alongside ingress 0-270 deg frame rotation and updated HUD bounding annotations.
+- **2026-10-30 (Phase 4: Development and Implementation):** Completed end-of-October camera stream rotation, inference optimization, live AI telemetry, and core threat verification milestone commit.
