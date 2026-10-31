@@ -25,3 +25,27 @@
 - **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Verified React Axios interceptor pattern cleanly attaching stored JWT tokens and gracefully logging out on HTTP 401 expiry responses.
 - **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Confirmed React component ownership (LoginPage, Dashboard, LiveMonitor, IncidentList, VideoManager) ready for October build.
 - **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Initialized the Vite + React + Tailwind frontend scaffold and verified clean hot-reload rendering on port 5173.
+- **2026-10-01 (Phase 4: Development and Implementation):** Configured vite.config.js local proxy forwarding /api, / evidence, and /thumbnails to port 8000 alongside the base Axios client.
+- **2026-10-03 (Phase 4: Development and Implementation):** Implemented AuthContext and LoginPage UI with working form submission, stored token persistence, and quick demo account sign-in cards.
+- **2026-10-05 (Phase 4: Development and Implementation):** benchmark uploads never pollute live counts. Built the VideoManager offline analysis page allowing Admins/Operators to upload sample test clips and track processing status.
+- **2026-10-06 (Phase 4: Development and Implementation):** Built Dashboard KPI overview page fetching real /api/ incidents/stats metrics, severi counters, and recent critical alerts.
+- **2026-10-07 (Phase 4: Development and Implementation):** Built IncidentList page displaying paginated detection history (20 rows/page), thumbnails, severity pills, and Operational/Archived tabs.
+- **2026-10-08 (Phase 4: Development and Implementation):** Implemented the three-tab Incident Playback Modal (Annotated JPEG, Raw Frame, MP4/WebM Video player) with direct file download buttons.
+- **2026-10-09 (Phase 4: Development and Implementation):** Started building LiveMonitor 5-camera UI grid supporting Start/Stop buttons, status badges (STANDBY, STREAMING, OFFLINE), and live MJPEG image feeds.
+- **2026-10-10 (Phase 4: Development and Implementation):** Implemented interactive SVG Draw Zone overlay on Camera 2-5 live cards using normalized 1000 x 1000 coordinates synced with ResizeObserver.
+- **2026-10-12 (Phase 4: Development and Implementation):** Added top navigation red alert counter badge (Incidents) and Mute/Unmute Audio Alarm toggle button in the header bar
+- **2026-10-13 (Phase 4: Development and Implementation):** suppression logic inside notification handlers. Implemented System Settings & Critical SMS Alerts page + quick Add SMS Phone modal dialog showing Green/Yellow/ Red alert thresholds.
+- **2026-10-14 (Phase 4: Development and Implementation):** Wired WebSocket client listeners inside LiveMonitor cards displaying live RECENT AI DETECTIONS entries and red critical alert banners.
+- **2026-10-15 (Phase 4: Development and Implementation):** Added two-tone Web Audio siren chime hook on Critical threat alerts and tested mute state persistence.
+- **2026-10-16 (Phase 4: Development and Implementation):** Added inline clockwise rotate button (0--> 90--> 180--> 270-) cleanly onto every Live Monitoring camera card header.
+- **2026-10-17 (Phase 4: Development and Implementation):** Polished WatchNet branding header, card shadows, and responsive grid spacing across all five dashboard pages.
+- **2026-10-19 (Phase 4: Development and Implementation):** Expanded LiveMonitor UI card grid cleanly displaying configured slots 1-5 with standby state and camera edit triggers.
+- **2026-10-22 (Phase 4: Development and Implementation):** Updated WATCHNET-CAM-01 UI card badges explicitly marking PERSON ONLY alongside Tracking & Cooldown Active.
+- **2026-10-23 (Phase 4: Development and Implementation):** (suppressed) instead of spamming external gateways. Added live FPS badge (e.g., STREAMING 23.3 FPS) and summary telemetry footer bar directly under each streaming camera card.
+- **2026-10-24 (Phase 4: Development and Implementation):** Refined Incident Evidence modal UX so thumbnail clicks load instant annotated frames and offer raw/video toggle tabs cleanly.
+- **2026-10-26 (Phase 4: Development and Implementation):** Fixed ReferenceError: triggerSiren runtime crash and added LiveErrorBoundary error containment around Live Monitoring cards plus SVG normalized polygon Draw Zone fixes.
+- **2026-10-27 (Phase 4: Development and Implementation):** SMS episode state transitions under rapid triggers. Tested multi-camera live grid with simultaneous Android streams + webcam card, confirming warning vs critical banner color states.
+- **2026-10-28 (Phase 4: Development and Implementation):** Tested browser WebSocket update smoothness during simultaneous 5-camera previews and trimmed excess console warnings.
+- **2026-10-29 (Phase 4: Development and Implementation):** Polished rotation toggle feedback pill and updated Draw Zone toolbar UX inside LiveMonitor cards.
+- **2026-10-30 (Phase 4: Development and Implementation):** Built production static bundle test (npm run build) verifying zero Vite bundling errors ahead of November testing.
+- **2026-10-31 (Phase 4: Development and Implementation):** D-Fire checks, evidence retention, and SMS logs. Verified UI screenshot checklist and prepared clean portal views for November multi-phone demonstration trials.

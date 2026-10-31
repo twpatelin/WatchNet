@@ -1,0 +1,50 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* WatchNet — Global styles */
+:root {
+  --color-bg:       #0f172a;
+  --color-surface:  #1e293b;
+  --color-border:   #334155;
+  --color-accent:   #3b82f6;
+  --color-danger:   #ef4444;
+  --color-warning:  #f59e0b;
+  --color-success:  #22c55e;
+  --color-text:     #f1f5f9;
+  --color-muted:    #94a3b8;
+}
+
+body {
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  min-height: 100vh;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--color-surface); }
+::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+/* Severity badge helpers */
+.severity-critical { @apply bg-red-600 text-white; }
+.severity-high     { @apply bg-orange-500 text-white; }
+.severity-medium   { @apply bg-yellow-500 text-black; }
+.severity-low      { @apply bg-slate-600 text-white; }
+
+/* Threat type badge */
+.threat-fire     { @apply bg-red-700 text-red-100; }
+.threat-smoke    { @apply bg-gray-600 text-gray-100; }
+.threat-weapon   { @apply bg-red-900 text-red-200; }
+.threat-violence { @apply bg-orange-700 text-orange-100; }
+.threat-person   { @apply bg-blue-700 text-blue-100; }
+.threat-vehicle  { @apply bg-indigo-700 text-indigo-100; }
+
+/* Pulse animation for live indicators */
+@keyframes pulse-red {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+  50%       { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+}
+.pulse-alert { animation: pulse-red 2s infinite; }
