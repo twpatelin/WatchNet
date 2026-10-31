@@ -25,3 +25,27 @@
 - **2026-09-22 (Phase 3: System Design and Updated Project Planning):** Checked SQLite seed user design cleanly initializing demo Admin, Operator, and Viewer accounts with salted bcrypt password hashes.
 - **2026-09-28 (Phase 3: System Design and Updated Project Planning):** Confirmed SQLite table DDL script details, clip recorder r design, and TC-01..TC-09 test setup tasks.
 - **2026-09-30 (Phase 3: System Design and Updated Project Planning):** Verified empty SQLite WAL bootstrap database creation locally on Windows and confirmed WAL -wal/-shm journaling works.
+- **2026-10-01 (Phase 4: Development and Implementation):** Implemented core SQLite WAL schema initialization creating users, cameras, videos incidents, audit_log, sms_notifications, and critical_alert_state tables.
+- **2026-10-03 (Phase 4: Development and Implementation):** Added demo user auto-seeding (Admin, Operator, Viewer) and verified database login queries and audit log event inserts.
+- **2026-10-05 (Phase 4: Development and Implementation):** Added provenance tagging (source = uploaded vs live) on videos and incidents inserts so
+- **2026-10-06 (Phase 4: Development and Implementation):** Implemented canonical directory containment check on file access endpoints returning HTTP 403 on malformed traversal paths.
+- **2026-10-07 (Phase 4: Development and Implementation):** Implemented initial EventVideoRecorder class managing per-camera frame deques for circular 3.5-second pre-event buffering.
+- **2026-10-08 (Phase 4: Development and Implementation):** Added 2-worker background thread pool to EventVideoRecorder writing post-trigger 4.5 s frames with H.264 -> MP4V -> VP80 fallback.
+- **2026-10-09 (Phase 4: Development and Implementation):** Built the >= 2048 MB automatic clip pruning cleanup routine trimming oldest evidence videos down to 85% budget safely.
+- **2026-10-10 (Phase 4: Development and Implementation):** Built /api/evidence gallery listing, single-clip safe delet and bulk delete-all cleanup routes with audit_log tracking.
+- **2026-10-12 (Phase 4: Development and Implementation):** Started building sms_service mobile formatter supporting Indian +91 / E.164 standardization and digit masking (+91------XXXX).
+- **2026-10-13 (Phase 4: Development and Implementation):** Built critical_alert_state composite episode table tracking and duplicate SMS
+- **2026-10-14 (Phase 4: Development and Implementation):** Wrote initial demo clip generator and synthetic test pipeline verification scripts (make_demo_video.py, verify_pipeline.py).
+- **2026-10-15 (Phase 4: Development and Implementation):** Tested EventVideoRecorder clip stitching end-to-end with sample alerts and verified seekable MP4 playback cleanly.
+- **2026-10-16 (Phase 4: Development and Implementation):** Wrote test_video_evidence_pipeline.py validating snapshot creation, raw clean frame preservation, thumbnail generation, and pre/ post clip completion.
+- **2026-10-17 (Phase 4: Development and Implementation):** Ran initial automated pipeline check scripts validating end-to-end sample video detection and SQLite event logging.
+- **2026-10-19 (Phase 4: Development and Implementation):** Added initial verify_pipeline.py script assertions verifying DB incident tables and generated snapshot assets.
+- **2026-10-22 (Phase 4: Development and Implementation):** Wrote empirical test helper checking uploaded vs live incident separation and tracking DB row integrity.
+- **2026-10-23 (Phase 4: Development and Implementation):** Tested critical_alert_state lock behavior ensuring repeated unacknowledged threats log
+- **2026-10-24 (Phase 4: Development and Implementation):** Built negative test fixture dataset scripts checking false fire triggers from orange fabric and false fall triggers from des bends.
+- **2026-10-26 (Phase 4: Development and Implementation):** Validated multi-category empirical audit scripts and verified SQLite polygon persistence + temporal cooldown persistence across server restarts.
+- **2026-10-27 (Phase 4: Development and Implementation):** Verified checkpoint database integrity (backup-pre-smarthome / backup-pre-accuracy-fix) and checked
+- **2026-10-28 (Phase 4: Development and Implementation):** Executed benchmark_baseline_profiler.py and benchmark_optimized_performance logs comparing frame rate vs AI interval tradeoffs.
+- **2026-10-29 (Phase 4: Development and Implementation):** Ran test_orientation_and_telemetry.py and test_zone_intrusion_fix.py confirming rotated detections save upright snapshots.
+- **2026-10-30 (Phase 4: Development and Implementation):** Audited database records generated across October development commits and began separating dev fixtures cleanly for Phase 5 verification.
+- **2026-10-31 (Phase 4: Development and Implementation):** Prepared full test execution checklist covering negative false-positive clips, LE2I fall
