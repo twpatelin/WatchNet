@@ -26,6 +26,7 @@ def init_db(db_path: Path) -> None:
             email       TEXT    UNIQUE NOT NULL,
             password_hash TEXT  NOT NULL,
             role        TEXT    NOT NULL DEFAULT 'viewer',   -- admin | operator | viewer
+            mobile_number TEXT  NOT NULL DEFAULT '',         -- registered mobile number for CRITICAL SMS alerts
             created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
         );
 
@@ -92,7 +93,40 @@ def init_db(db_path: Path) -> None:
             ip          TEXT    NOT NULL DEFAULT '',
             created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
         );
+
+        CREATE TABLE IF NOT EXISTS sms_notifications (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            incident_id      INTEGER REFERENCES incidents(id),
+            user_id          INTEGER REFERENCES users(id),
+            camera_name      TEXT    NOT NULL DEFAULT '',
+            threat_type      TEXT    NOT NULL DEFAULT '',
+            severity         TEXT    NOT NULL DEFAULT '',
+            mobile_number    TEXT    NOT NULL DEFAULT '',
+            gateway          TEXT    NOT NULL DEFAULT '',
+            status           TEXT    NOT NULL DEFAULT 'skipped', -- sent | failed | skipped | unconfigured | suppressed_duplicate
+            gateway_response TEXT    NOT NULL DEFAULT '',
+            message_body     TEXT    NOT NULL DEFAULT '',
+            created_at       TEXT    NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS critical_alert_state (
+            camera_name      TEXT    NOT NULL,
+            threat_type      TEXT    NOT NULL,
+            active           INTEGER NOT NULL DEFAULT 0,
+            first_incident_id INTEGER,
+            last_incident_id INTEGER,
+            started_at       REAL    NOT NULL DEFAULT 0.0,
+            last_seen_at     REAL    NOT NULL DEFAULT 0.0,
+            resolved_at      REAL,
+            resolution_reason TEXT   NOT NULL DEFAULT '',
+            PRIMARY KEY (camera_name, threat_type)
+        );
         """)
+
+        # Migration check for existing users table
+        u_cols = [r[1] for r in conn.execute("PRAGMA table_info(users)").fetchall()]
+        if "mobile_number" not in u_cols:
+            conn.execute("ALTER TABLE users ADD COLUMN mobile_number TEXT NOT NULL DEFAULT ''")
 
         # Migration check for existing cameras table
         cols = [r[1] for r in conn.execute("PRAGMA table_info(cameras)").fetchall()]
