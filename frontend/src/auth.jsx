@@ -19,6 +19,12 @@ export function AuthProvider({ children }) {
       }
     }
     setLoading(false);
+
+    const onUnauthorized = () => {
+      setUser(null);
+    };
+    window.addEventListener('watchnet:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('watchnet:unauthorized', onUnauthorized);
   }, []);
 
   const login = async (email, password) => {
@@ -34,8 +40,14 @@ export function AuthProvider({ children }) {
     setUser(null);
   };
 
+  const refreshUser = (nextUser) => {
+    if (!nextUser) return;
+    localStorage.setItem('watchnet_user', JSON.stringify(nextUser));
+    setUser(nextUser);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );
