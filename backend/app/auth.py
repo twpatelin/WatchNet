@@ -60,7 +60,8 @@ def get_current_user(
     user_id = int(payload["sub"])
     with get_conn() as conn:
         row = conn.execute(
-            "SELECT id, name, email, role FROM users WHERE id = ?", (user_id,)
+            "SELECT id, name, email, role, COALESCE(mobile_number, '') AS mobile_number FROM users WHERE id = ?",
+            (user_id,),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
