@@ -52,3 +52,4 @@
 - **2026-10-31 (Phase 4: Development and Implementation):** Closed Phase 4 implementation and mapped November's Phase 5 Integration, Testing, and Refinement plan (TC-01-TC-09 and live 5-camera trials).
 - **2026-11-02 (Phase 5: Integration, Testing and Refinement):** Started end-to-end integration tests across all 5 channels comparing live Threat Detection Engine outputs against React WebSocket updates.
 - **2026-11-04 (Phase 5: Integration, Testing and Refinement):** Tested TC-05 and TC-06 skeletal fall detection scenari on Channel 2 and Channel 5, checking standing bends and seated laptop close-ups.
+- **2026-11-06 (Phase 5: Integration, Testing and Refinement):** Verified TC-08 indoor luminous fire detection against orange t-shirts, warm walls, and real open flames standing beside people.
