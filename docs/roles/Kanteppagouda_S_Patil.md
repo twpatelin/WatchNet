@@ -51,3 +51,4 @@
 - **2026-10-31 (Phase 4: Development and Implementation):** Prepared full test execution checklist covering negative false-positive clips, LE2I fall
 - **2026-11-03 (Phase 5: Integration, Testing and Refinement):** Executed false-positive immunity scripts (test_false_positive_immunity.p checking dim corridor frames and non-person blobs.
 - **2026-11-06 (Phase 5: Integration, Testing and Refinement):** Tested benchmark_fire_dfire.py and test_live_and_upload_fire.py, confirming smoke outputs stay
+- **2026-11-07 (Phase 5: Integration, Testing and Refinement):** Executed TC-09 canonical path security test checking forged .. directory traversal download URLs (HTTP 403) and UI safe clip deletes.
