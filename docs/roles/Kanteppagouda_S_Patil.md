@@ -52,3 +52,4 @@
 - **2026-11-03 (Phase 5: Integration, Testing and Refinement):** Executed false-positive immunity scripts (test_false_positive_immunity.p checking dim corridor frames and non-person blobs.
 - **2026-11-06 (Phase 5: Integration, Testing and Refinement):** Tested benchmark_fire_dfire.py and test_live_and_upload_fire.py, confirming smoke outputs stay
 - **2026-11-07 (Phase 5: Integration, Testing and Refinement):** Executed TC-09 canonical path security test checking forged .. directory traversal download URLs (HTTP 403) and UI safe clip deletes.
+- **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Verified database backup & clean test reset procedures before running full multi-
