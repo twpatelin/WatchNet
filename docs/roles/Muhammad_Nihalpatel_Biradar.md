@@ -54,3 +54,4 @@
 - **2026-11-04 (Phase 5: Integration, Testing and Refinement):** Tested TC-05 and TC-06 skeletal fall detection scenari on Channel 2 and Channel 5, checking standing bends and seated laptop close-ups.
 - **2026-11-06 (Phase 5: Integration, Testing and Refinement):** Verified TC-08 indoor luminous fire detection against orange t-shirts, warm walls, and real open flames standing beside people.
 - **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Prepared full five-camera live indoor test bench (CAM-01 through CAM-04 Android smartphones on Wi-Fi + CAM-05 built-in laptop webcam).
+- **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Ran sustained live multi-camera trials across entrance Channel 1 and hallway Channel 2, observing person tracking, zone crossing, and fall checks.
