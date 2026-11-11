@@ -125,15 +125,19 @@ app.mount(
 )
 
 # ---- Include API routers ----
-from .api.auth import router as auth_router          # noqa: E402
-from .api.videos import router as videos_router      # noqa: E402
-from .api.incidents import router as incidents_router  # noqa: E402
-from .api.live import router as live_router          # noqa: E402
+from .api.auth import router as auth_router                    # noqa: E402
+from .api.videos import router as videos_router                # noqa: E402
+from .api.incidents import router as incidents_router          # noqa: E402
+from .api.live import router as live_router                    # noqa: E402
+from .api.notifications import router as notifications_router  # noqa: E402
+from .api.evidence import router as evidence_router            # noqa: E402
 
 app.include_router(auth_router, prefix="/api/auth")
 app.include_router(videos_router, prefix="/api/videos")
 app.include_router(incidents_router, prefix="/api/incidents")
 app.include_router(live_router, prefix="/api/live")
+app.include_router(notifications_router, prefix="/api/notifications")
+app.include_router(evidence_router, prefix="/api/evidence")
 
 
 @app.get("/api/health")

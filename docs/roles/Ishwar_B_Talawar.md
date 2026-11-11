@@ -52,3 +52,4 @@
 - **2026-11-02 (Phase 5: Integration, Testing and Refinement):** Verified FastAPI startup lifespan cleanup and tested concurrent live MJPEG + REST requests under SQLite WAL mode.
 - **2026-11-05 (Phase 5: Integration, Testing and Refinement):** Verified backend /api/live/ cameras/{cam}/zone rejection when submitting twisted self-intersecting bow-tie polygons (HTTP 422).
 - **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Verified 30-worker LAN discovery scan detects all four active phones automatically and saves their stream links into cameras table.
+- **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Monitored FastAPI Uvicorn server logs during extended multi-phone trials to catch any socket leaks or MJPEG disconnect exceptions.
