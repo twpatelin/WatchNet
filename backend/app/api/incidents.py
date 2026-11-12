@@ -16,6 +16,7 @@ from pathlib import Path
 
 from ..auth import get_current_user, require_operator, decode_token
 from ..config import get_settings
+from ..core.sms_service import resolve_critical_incident
 from ..database import get_conn
 
 router = APIRouter(tags=["incidents"])
@@ -77,6 +78,11 @@ def get_stats(
             f"SELECT severity, COUNT(*) as count FROM incidents {base_where} GROUP BY severity"
         ).fetchall()
 
+        unack_sev_rows = conn.execute(
+            f"SELECT severity, COUNT(*) as count FROM incidents {unack_clause} GROUP BY severity"
+        ).fetchall()
+        unack_sev_map = {r["severity"]: r["count"] for r in unack_sev_rows}
+
         total_archived = conn.execute(
             f"SELECT COUNT(*) FROM incidents WHERE is_operational = 0 OR threat_type NOT IN ({types_in})"
         ).fetchone()[0]
@@ -88,6 +94,12 @@ def get_stats(
         "archived_total": total_archived,
         "by_type": by_type,
         "by_severity": {r["severity"]: r["count"] for r in by_severity},
+        "unacknowledged_by_severity": {
+            "critical": unack_sev_map.get("critical", 0),
+            "high": unack_sev_map.get("high", 0),
+            "medium": unack_sev_map.get("medium", 0),
+            "low": unack_sev_map.get("low", 0),
+        },
     }
 
 
@@ -149,12 +161,39 @@ def list_incidents(
             f"SELECT COUNT(*) FROM incidents i {where}", params
         ).fetchone()[0]
 
+    s = get_settings()
+    items = []
+    for r in rows:
+        d = dict(r)
+        items.append(_attach_media_availability(d, s))
+
     return {
         "total": total,
         "offset": offset,
         "limit": limit,
-        "items": [dict(r) for r in rows],
+        "items": items,
     }
+
+
+def _safe_media_exists(data_dir: Path, rel_path: Optional[str]) -> bool:
+    if not rel_path:
+        return False
+    clean = str(rel_path).replace("\\", "/").lstrip("/")
+    if not clean or ".." in Path(clean).parts:
+        return False
+    try:
+        resolved = (data_dir / clean).resolve()
+        return resolved.is_relative_to(data_dir.resolve()) and resolved.is_file()
+    except Exception:
+        return False
+
+
+def _attach_media_availability(d: dict, s) -> dict:
+    d["evidence_exists"] = _safe_media_exists(s.data_dir, d.get("evidence_path"))
+    d["raw_evidence_exists"] = _safe_media_exists(s.data_dir, d.get("raw_evidence_path"))
+    d["thumbnail_exists"] = _safe_media_exists(s.data_dir, d.get("thumbnail_path"))
+    d["video_exists"] = _safe_media_exists(s.data_dir, d.get("video_path"))
+    return d
 
 
 @router.get("/{incident_id}")
@@ -169,7 +208,7 @@ def get_incident(incident_id: int, user: dict = Depends(get_current_user)):
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Incident not found")
-    return dict(row)
+    return _attach_media_availability(dict(row), get_settings())
 
 
 class AckRequest(BaseModel):
@@ -192,6 +231,7 @@ def acknowledge(
             "UPDATE incidents SET acknowledged=1, notes=? WHERE id=?",
             (body.notes, incident_id),
         )
+    resolve_critical_incident(incident_id, reason="operator_acknowledged")
     return {"message": "Incident acknowledged", "incident_id": incident_id}
 
 
