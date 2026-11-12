@@ -53,3 +53,4 @@
 - **2026-11-05 (Phase 5: Integration, Testing and Refinement):** Polished interactive 4-vertex SVG Draw Zone canvas labels (4 vertices -Ready to Save) and polygon edge validation feedback banner.
 - **2026-11-07 (Phase 5: Integration, Testing and Refinement):** Verified Video tab inside Incident Detail Modal plus Delete All Clips confirmation dialog behavior cleanly updating storage budget gauge.
 - **2026-11-09 (Phase 5: Integration, Testing and Refinement):** camera operational trials after Deepavali. Tested simultaneous 5-camera live UI grid rendering (CAM-01..CAM-05), confirming 23+ FPS smooth display on Channel 1 card.
+- **2026-11-12 (Phase 5: Integration, Testing and Refinement):** Verified LiveErrorBoundary isolation during intentional phone stream interruption and confirmed clean OFFLINE -> STREAMING badge transitions.
