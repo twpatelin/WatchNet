@@ -56,3 +56,4 @@
 - **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Prepared full five-camera live indoor test bench (CAM-01 through CAM-04 Android smartphones on Wi-Fi + CAM-05 built-in laptop webcam).
 - **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Ran sustained live multi-camera trials across entrance Channel 1 and hallway Channel 2, observing person tracking, zone crossing, and fall checks.
 - **2026-11-12 (Phase 5: Integration, Testing and Refinement):** Conducted live fire & multi-threat trials on Channel 2 and tested Channels 3, 4, and 5 concurrently to confirm system stability without crashes.
+- **2026-11-14 (Phase 5: Integration, Testing and Refinement):** Analyzed confidence distributions across all 146 li detections (70.4% combined mean: Person 68.7%, Fire 74.7%, Zone 67.6%, Fall 73.5%).
