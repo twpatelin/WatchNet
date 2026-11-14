@@ -34,10 +34,10 @@ class LiveErrorBoundary extends Component {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="rounded-xl border border-red-800 bg-red-950/30 p-6 text-center space-y-3">
-          <ShieldAlert size={36} className="text-red-400 mx-auto" />
-          <h3 className="text-lg font-bold text-red-200">Live Surveillance View Encountered An Issue</h3>
-          <p className="text-slate-300 text-xs max-w-md mx-auto">
+        <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-center space-y-3">
+          <ShieldAlert size={36} className="text-red-600 mx-auto" />
+          <h3 className="text-lg font-bold text-red-900">Live Surveillance View Encountered An Issue</h3>
+          <p className="text-red-800 text-xs max-w-md mx-auto">
             {this.state.error?.message || "An unexpected error occurred while initializing camera monitors."}
           </p>
           <button
@@ -63,10 +63,10 @@ const CAMERAS = [
 ];
 
 const SEVERITY_STYLES = {
-  critical: 'bg-red-600 text-white border-red-400',
-  high:     'bg-orange-500 text-white border-orange-300',
-  medium:   'bg-amber-500 text-black border-amber-300',
-  low:      'bg-blue-600 text-white border-blue-400',
+  critical: 'bg-red-600 text-white border-red-700',
+  high:     'bg-amber-100 text-amber-900 border-amber-300',
+  medium:   'bg-yellow-100 text-yellow-900 border-yellow-300',
+  low:      'bg-emerald-100 text-emerald-800 border-emerald-300',
 };
 
 // ─── Web Audio Security Alert Chime ─────────────────────────────────────────
@@ -145,21 +145,21 @@ function LiveMonitorContent() {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-slate-900/60 p-4 rounded-xl border border-slate-800">
+      <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-xl border border-slate-200 shadow-sm">
         <div>
-          <h2 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-            <Camera size={22} className="text-accent" />
-            Live Surveillance &amp; AI Threat Monitoring
-          </h2>
-          <p className="text-slate-400 text-xs mt-1">
-            5 surveillance channels — {activeCount} cameras active. Threat Engine active: Zone Intrusion, Fall Detection, Fire Hazard Detection.
+          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Camera size={22} className="text-blue-600" />
+            Live Camera Monitoring
+          </h1>
+          <p className="text-slate-600 text-xs sm:text-sm mt-1">
+            {activeCount} of 5 cameras actively streaming — showing live person boxes, fire detection, fall monitoring, and restricted area alerts.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`btn-secondary text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg border ${
-              soundEnabled ? 'text-green-400 border-green-800/60' : 'text-slate-400 border-slate-700'
+            className={`text-xs flex items-center gap-1.5 px-3 py-1.5 rounded-lg border font-medium transition-colors ${
+              soundEnabled ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-white text-slate-600 border-slate-300'
             }`}
             title="Toggle audio alert chime on threat detection"
           >
@@ -207,16 +207,16 @@ function SetupBanner({ dbCameras }) {
   if (!allUnconfigured) return null;
 
   return (
-    <div className="rounded-xl border border-blue-600/40 bg-blue-950/20 p-4 text-sm text-blue-200">
-      <div className="flex items-center gap-2 font-semibold text-blue-300 mb-1.5">
-        <ShieldAlert size={16} /> WatchNet CCTV Phone Setup (WebCap / IP Webcam)
+    <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+      <div className="flex items-center gap-2 font-semibold text-blue-900 mb-1.5">
+        <ShieldAlert size={16} className="text-blue-600" /> WatchNet CCTV Phone Setup (WebCap / IP Webcam)
       </div>
-      <ol className="list-decimal list-inside space-y-1 text-xs text-blue-200/90 leading-relaxed">
+      <ol className="list-decimal list-inside space-y-1 text-xs text-blue-800 leading-relaxed">
         <li><strong>Laptop Webcam (CAM-05):</strong> Ready immediately. Click <strong>Start</strong> on CAM-05 and grant browser permission.</li>
         <li><strong>Android Phones (CAM-01 to 04):</strong> Launch <strong>WebCap</strong> (or <strong>IP Webcam</strong>) on your Android phone.</li>
         <li>Connect laptop and all phones to the same mobile hotspot / Wi-Fi network.</li>
         <li>In WebCap / IP Webcam, start the camera server. Note the displayed URL (e.g. <code>http://&lt;phone-ip&gt;:8080/video</code>).</li>
-        <li>Click ⚙️ on the camera card, enter the URL, click <strong>Test Connection</strong> (WatchNet auto-detects WebCap's MJPEG stream!), and click <strong>Save</strong>.</li>
+        <li>Click ⚙️ on the camera card, enter the URL, click <strong>Test Connection</strong> (WatchNet auto-detects WebCap&apos;s MJPEG stream!), and click <strong>Save</strong>.</li>
       </ol>
     </div>
   );
@@ -364,11 +364,11 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
   const isRunningRef = useRef(false);
 
   // ── Dimension Normalization for Interactive Polygon Overlay ───────────────
-  const updateDims = useCallback(() => {
+  const computeMediaDims = useCallback(() => {
     const el = videoBoxRef.current;
-    if (!el) return;
+    if (!el) return null;
     const rect = el.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    if (rect.width === 0 || rect.height === 0) return null;
 
     const media = el.querySelector('img') || el.querySelector('video');
     const naturalW = media ? (media.videoWidth || media.naturalWidth || 0) : 0;
@@ -381,17 +381,31 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         const width = rect.width;
         const height = rect.width / mediaRatio;
         const y0 = (rect.height - height) / 2;
-        setDims({ x0: 0, y0, width, height });
-      } else {
-        const height = rect.height;
-        const width = rect.height * mediaRatio;
-        const x0 = (rect.width - width) / 2;
-        setDims({ x0, y0: 0, width, height });
+        return { x0: 0, y0, width, height };
       }
-    } else {
-      setDims({ x0: 0, y0: 0, width: rect.width, height: rect.height });
+      const height = rect.height;
+      const width = rect.height * mediaRatio;
+      const x0 = (rect.width - width) / 2;
+      return { x0, y0: 0, width, height };
     }
+    return { x0: 0, y0: 0, width: rect.width, height: rect.height };
   }, []);
+
+  const updateDims = useCallback(() => {
+    const next = computeMediaDims();
+    if (!next) return;
+    setDims((prev) => {
+      if (
+        Math.abs(prev.x0 - next.x0) < 0.5 &&
+        Math.abs(prev.y0 - next.y0) < 0.5 &&
+        Math.abs(prev.width - next.width) < 0.5 &&
+        Math.abs(prev.height - next.height) < 0.5
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, [computeMediaDims]);
 
   useEffect(() => {
     updateDims();
@@ -400,7 +414,10 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
     const ro = new ResizeObserver(() => updateDims());
     ro.observe(el);
     window.addEventListener('resize', updateDims);
+    // Keep MJPEG/webcam dimensions synced whenever stream resolution or rotation changes
+    const dimTimer = setInterval(updateDims, 1000);
     return () => {
+      clearInterval(dimTimer);
       ro.disconnect();
       window.removeEventListener('resize', updateDims);
     };
@@ -408,6 +425,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
   // ── Interactive Polygon Drawing Handlers ─────────────────────────────────
   const handleStartDrawing = () => {
+    updateDims();
     setIsDrawing(true);
     setDrawingPoints([]);
     setZoneFeedback({
@@ -497,14 +515,23 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
     const el = videoBoxRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
+    const activeDims = computeMediaDims() || dims;
 
-    const clickX = e.clientX - rect.left - dims.x0;
-    const clickY = e.clientY - rect.top - dims.y0;
+    const clickX = e.clientX - rect.left - activeDims.x0;
+    const clickY = e.clientY - rect.top - activeDims.y0;
 
-    if (dims.width <= 0 || dims.height <= 0) return;
+    if (activeDims.width <= 0 || activeDims.height <= 0) return;
+    if (
+      activeDims.width !== dims.width ||
+      activeDims.height !== dims.height ||
+      activeDims.x0 !== dims.x0 ||
+      activeDims.y0 !== dims.y0
+    ) {
+      setDims(activeDims);
+    }
 
-    const normX = Math.max(0.0, Math.min(1.0, clickX / dims.width));
-    const normY = Math.max(0.0, Math.min(1.0, clickY / dims.height));
+    const normX = Math.max(0.0, Math.min(1.0, clickX / activeDims.width));
+    const normY = Math.max(0.0, Math.min(1.0, clickY / activeDims.height));
 
     const newPt = [Math.round(normX * 10000) / 10000, Math.round(normY * 10000) / 10000];
     setDrawingPoints((prev) => {
@@ -760,23 +787,23 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
   const statusBadge = {
     CONFIGURED: (
-      <span className="flex items-center gap-1.5 text-blue-400 text-xs font-semibold" title="Configured and ready to monitor">
-        <CheckCircle size={13} className="text-blue-400" /> CONFIGURED
+      <span className="flex items-center gap-1.5 text-blue-700 text-xs font-semibold" title="Configured and ready to monitor">
+        <CheckCircle size={13} className="text-blue-600" /> CONFIGURED
       </span>
     ),
     CONNECTING: (
-      <span className="flex items-center gap-1.5 text-amber-400 text-xs font-semibold" title="Establishing connection...">
-        <Loader size={13} className="animate-spin text-amber-400" /> CONNECTING
+      <span className="flex items-center gap-1.5 text-amber-700 text-xs font-semibold" title="Establishing connection...">
+        <Loader size={13} className="animate-spin text-amber-600" /> CONNECTING
       </span>
     ),
     STREAMING: (
-      <span className="flex items-center gap-1.5 text-green-400 text-xs font-semibold" title="Active live stream">
-        <span className="w-2 h-2 rounded-full bg-green-400 animate-pulse inline-block" /> STREAMING {fps > 0 ? `(${fps} FPS)` : ''}
+      <span className="flex items-center gap-1.5 text-emerald-700 text-xs font-semibold" title="Active live stream">
+        <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse inline-block" /> STREAMING {fps > 0 ? `(${fps} FPS)` : ''}
       </span>
     ),
     DEGRADED: (
-      <span className="flex items-center gap-1.5 text-amber-400 text-xs font-semibold" title="Slow or unstable stream">
-        <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /> DEGRADED {fps > 0 ? `(${fps} FPS)` : ''}
+      <span className="flex items-center gap-1.5 text-amber-700 text-xs font-semibold" title="Slow or unstable stream">
+        <span className="w-2 h-2 rounded-full bg-amber-500 inline-block" /> DEGRADED {fps > 0 ? `(${fps} FPS)` : ''}
       </span>
     ),
     OFFLINE: (
@@ -790,41 +817,50 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
     </span>
   );
 
-  const cardBorder = displayState === 'STREAMING'
-    ? 'border-green-600/50 shadow-green-950/20'
-    : displayState === 'DEGRADED'
-    ? 'border-amber-600/40 shadow-amber-950/20'
-    : displayState === 'CONNECTING'
-    ? 'border-amber-600/40'
-    : displayState === 'CONFIGURED'
-    ? 'border-slate-700/80'
-    : 'border-slate-800';
+  const hasCriticalAlert =
+    (events.length > 0 && events[0]?.severity === 'critical') ||
+    telemetry?.active_threat === 'fire' ||
+    telemetry?.active_threat === 'fall_detected';
+
+  const hasWarningAlert =
+    !hasCriticalAlert &&
+    ((events.length > 0 && ['high', 'medium'].includes(events[0]?.severity)) ||
+      (telemetry?.threat_count || 0) > 0 ||
+      displayState === 'DEGRADED');
+
+  const cardBorder = hasCriticalAlert
+    ? 'border-red-500 ring-2 ring-red-200 shadow-md'
+    : hasWarningAlert
+    ? 'border-amber-400 ring-1 ring-amber-200 shadow-sm'
+    : displayState === 'STREAMING'
+    ? 'border-emerald-300 shadow-sm'
+    : 'border-slate-200 shadow-sm';
 
   return (
-    <div className={`rounded-xl border bg-slate-900/90 overflow-hidden flex flex-col shadow-lg transition-all ${cardBorder}`}>
+    <div className={`rounded-xl border bg-white overflow-hidden flex flex-col transition-all ${cardBorder}`}>
       {/* Header */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-800/80 border-b border-slate-800">
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border-b border-slate-200">
         <div className="flex items-center gap-2">
-          <Camera size={16} className={isLive ? 'text-green-400' : 'text-slate-400'} />
+          <Camera size={16} className={isLive ? 'text-emerald-600' : 'text-slate-500'} />
           <div>
             <div className="flex items-center gap-1.5 flex-wrap">
-              <p className="text-slate-100 text-sm font-semibold tracking-wide leading-none">{camMeta.name}</p>
+              <p className="text-slate-900 text-sm font-semibold tracking-wide leading-none">{camMeta.name}</p>
               {location && (
-                <span className="text-[10px] bg-blue-900/40 text-blue-300 border border-blue-700/50 px-1.5 py-0.5 rounded font-medium">
+                <span className="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-medium">
                   {location}
                 </span>
               )}
               {isCam1 ? (
-                <span className="text-[9px] bg-blue-950/90 text-blue-300 border border-blue-600/60 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
-                  👤 Person Only
+                <span className="text-[9px] bg-blue-50 text-blue-800 border border-blue-200 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+                  Person Only
                 </span>
               ) : (
-                <span className="text-[9px] bg-amber-950/90 text-amber-300 border border-amber-600/60 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
-                  🛡️ Threats
+                <span className="text-[9px] bg-amber-50 text-amber-800 border border-amber-200 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider">
+                  Threats
                 </span>
               )}
             </div>
-            <p className="text-slate-400 text-xs mt-0.5">{location || camMeta.label}</p>
+            <p className="text-slate-500 text-xs mt-0.5">{location || camMeta.label}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -832,16 +868,16 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
           <button
             onClick={() => handleRotate(90)}
             disabled={rotating}
-            className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition flex items-center gap-1 text-[11px] font-mono border border-slate-700/60"
+            className="px-2 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 hover:text-slate-900 transition flex items-center gap-1 text-[11px] font-mono border border-slate-300"
             title={`Click to rotate stream 90° clockwise (current: ${rotation}°)`}
           >
-            <RotateCw size={12} className={rotating ? 'animate-spin text-accent' : ''} />
+            <RotateCw size={12} className={rotating ? 'animate-spin text-blue-600' : ''} />
             <span>{rotation}°</span>
           </button>
           {canEdit && (
             <button
               onClick={() => { setShowConfig(!showConfig); setTestResult(null); }}
-              className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition"
+              className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-300 transition"
               title="Camera Stream & Hardware Configuration"
             >
               <Settings size={14} />
@@ -852,28 +888,28 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
       {/* Stream & Device Config Drawer */}
       {showConfig && (
-        <div className="px-3.5 py-3 border-b border-slate-700/80 bg-slate-950/70 space-y-3 text-xs">
+        <div className="px-3.5 py-3 border-b border-slate-200 bg-slate-50 space-y-3 text-xs">
           {/* Location & Orientation row */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
-              <label className="block text-slate-300 font-medium mb-1">
+              <label className="block text-slate-700 font-medium mb-1">
                 Room / Location Name
               </label>
               <input
                 type="text"
-                className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 text-xs focus:outline-none focus:border-accent"
+                className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 text-xs focus:outline-none focus:border-blue-600"
                 placeholder="e.g. Living Room, Front Porch, Hallway"
                 value={location}
                 onChange={e => setLocation(e.target.value)}
               />
             </div>
             <div>
-              <label className="block text-slate-300 font-medium mb-1 flex items-center gap-1">
-                <RotateCw size={11} className={rotating ? 'animate-spin text-accent' : ''} />
+              <label className="block text-slate-700 font-medium mb-1 flex items-center gap-1">
+                <RotateCw size={11} className={rotating ? 'animate-spin text-blue-600' : ''} />
                 Orientation
               </label>
               <select
-                className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-slate-100 text-xs focus:outline-none focus:border-accent font-mono"
+                className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1.5 text-slate-900 text-xs focus:outline-none focus:border-blue-600 font-mono"
                 value={rotation}
                 onChange={e => handleSetRotation(parseInt(e.target.value, 10))}
                 disabled={rotating}
@@ -885,10 +921,10 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               </select>
             </div>
             <div>
-              <label className="block text-slate-300 font-medium mb-1">
+              <label className="block text-slate-700 font-medium mb-1">
                 Protocol / Hardware Mode
               </label>
-              <div className="text-slate-300 bg-slate-800/80 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs truncate">
+              <div className="text-slate-700 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs truncate">
                 {isWebcamSlot
                   ? (captureMode === 'directshow' ? `DirectShow Webcam (Index ${deviceIndex ?? 1})` : 'HTML5 Browser Webcam Push')
                   : testResult?.format
@@ -900,10 +936,10 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
           {/* If CAM-05: DirectShow vs Browser Webcam options */}
           {isWebcamSlot ? (
-            <div className="space-y-2 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
-              <label className="block text-slate-300 font-medium">Webcam Hardware &amp; Mode</label>
+            <div className="space-y-2 bg-white p-2.5 rounded-lg border border-slate-200">
+              <label className="block text-slate-700 font-medium">Webcam Hardware &amp; Mode</label>
               <div className="flex items-center gap-4 text-xs">
-                <label className="flex items-center gap-1.5 cursor-pointer text-slate-200">
+                <label className="flex items-center gap-1.5 cursor-pointer text-slate-800">
                   <input
                     type="radio"
                     name={`webcam_mode_${camMeta.name}`}
@@ -913,7 +949,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                   />
                   <span>DirectShow Hardware (OpenCV Backend)</span>
                 </label>
-                <label className="flex items-center gap-1.5 cursor-pointer text-slate-200">
+                <label className="flex items-center gap-1.5 cursor-pointer text-slate-800">
                   <input
                     type="radio"
                     name={`webcam_mode_${camMeta.name}`}
@@ -928,9 +964,9 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               {captureMode === 'directshow' && (
                 <div className="pt-1.5 flex items-center gap-3">
                   <div className="flex-1">
-                    <label className="block text-slate-400 text-[11px] mb-1">DirectShow Device Index</label>
+                    <label className="block text-slate-600 text-[11px] mb-1">DirectShow Device Index</label>
                     <select
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-slate-100 text-xs focus:outline-none focus:border-accent"
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2 py-1 text-slate-900 text-xs focus:outline-none focus:border-blue-600"
                       value={deviceIndex ?? 1}
                       onChange={e => setDeviceIndex(parseInt(e.target.value, 10))}
                     >
@@ -951,7 +987,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                   </div>
                   <button
                     onClick={fetchWebcams}
-                    className="btn-secondary text-xs px-2.5 py-1.5 mt-4 flex items-center gap-1 text-slate-300"
+                    className="btn-secondary text-xs px-2.5 py-1.5 mt-4 flex items-center gap-1"
                     title="Refresh available DirectShow webcams"
                   >
                     <RefreshCw size={11} /> Rescan
@@ -964,22 +1000,22 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             <>
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-slate-300 font-medium">
+                  <label className="text-slate-700 font-medium">
                     Stream URL <span className="text-slate-500 font-normal">(Any IP address, port, and endpoint)</span>
                   </label>
                   <button
                     onClick={handleDiscover}
                     disabled={discovering}
-                    className="text-[11px] text-blue-400 hover:text-blue-300 flex items-center gap-1 font-medium disabled:opacity-50"
+                    className="text-[11px] text-blue-600 hover:text-blue-700 flex items-center gap-1 font-medium disabled:opacity-50"
                     title="Scan local subnets / mobile hotspot for active IP Webcam phones"
                   >
                     {discovering ? <Loader size={11} className="animate-spin" /> : <Search size={11} />}
-                    {discovering ? 'Scanning Local Subnets…' : '🔍 Scan Local Cameras'}
+                    {discovering ? 'Scanning Local Subnets…' : 'Scan Local Cameras'}
                   </button>
                 </div>
                 <input
                   type="text"
-                  className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono text-xs focus:outline-none focus:border-accent"
+                  className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-900 font-mono text-xs focus:outline-none focus:border-blue-600"
                   placeholder="e.g. http://<phone-ip>:<port>/video or rtsp://<phone-ip>:<port>/h264"
                   value={sourceUrl}
                   onChange={e => { setSourceUrl(e.target.value); setTestResult(null); }}
@@ -991,9 +1027,9 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
               {/* Discovered cameras suggestions pills */}
               {discoveredList && (
-                <div className="p-2 rounded-lg bg-slate-900 border border-slate-800 text-xs">
-                  <p className="font-semibold text-slate-300 mb-1 flex items-center gap-1">
-                    <Search size={12} className="text-blue-400" />
+                <div className="p-2 rounded-lg bg-white border border-slate-200 text-xs">
+                  <p className="font-semibold text-slate-800 mb-1 flex items-center gap-1">
+                    <Search size={12} className="text-blue-600" />
                     Local Discovery Results:
                   </p>
                   {discoveredList.length > 0 ? (
@@ -1003,7 +1039,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                           key={idx}
                           type="button"
                           onClick={() => { setSourceUrl(dev.url); setTestResult(null); }}
-                          className="bg-blue-950/80 hover:bg-blue-900/90 text-blue-300 border border-blue-700/60 text-[11px] px-2 py-0.5 rounded font-mono transition"
+                          className="bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-[11px] px-2 py-0.5 rounded font-mono transition"
                           title="Click to use this URL"
                         >
                           + {dev.url} ({dev.type})
@@ -1011,7 +1047,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                       ))}
                     </div>
                   ) : (
-                    <p className="text-slate-400 text-[11px]">
+                    <p className="text-slate-600 text-[11px]">
                       No active phone webcam servers detected on local subnet / hotspot. Ensure IP Webcam is running on your phone, then enter its URL above.
                     </p>
                   )}
@@ -1019,27 +1055,27 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               )}
 
               {/* Optional Camera Authentication */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-900/60 p-2.5 rounded-lg border border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-white p-2.5 rounded-lg border border-slate-200">
                 <div>
-                  <label className="block text-slate-400 text-[11px] mb-1 flex items-center gap-1">
-                    <User size={11} /> Username <span className="text-slate-500">(Optional)</span>
+                  <label className="block text-slate-600 text-[11px] mb-1 flex items-center gap-1">
+                    <User size={11} /> Username <span className="text-slate-400">(Optional)</span>
                   </label>
                   <input
                     type="text"
-                    className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 text-xs focus:outline-none focus:border-accent"
+                    className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-slate-900 text-xs focus:outline-none focus:border-blue-600"
                     placeholder="Optional username"
                     value={username}
                     onChange={e => setUsername(e.target.value)}
                   />
                 </div>
                 <div>
-                  <label className="block text-slate-400 text-[11px] mb-1 flex items-center gap-1">
-                    <Lock size={11} /> Password <span className="text-slate-500">(Optional)</span>
+                  <label className="block text-slate-600 text-[11px] mb-1 flex items-center gap-1">
+                    <Lock size={11} /> Password <span className="text-slate-400">(Optional)</span>
                   </label>
                   <div className="relative">
                     <input
                       type={showPassword ? "text" : "password"}
-                      className="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 pr-7 text-slate-100 text-xs focus:outline-none focus:border-accent"
+                      className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1 pr-7 text-slate-900 text-xs focus:outline-none focus:border-blue-600"
                       placeholder={hasPassword ? "•••••••• (Saved)" : "Optional password"}
                       value={password}
                       onChange={e => setPassword(e.target.value)}
@@ -1047,7 +1083,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-2 top-1.5 text-slate-400 hover:text-white text-[10px]"
+                      className="absolute right-2 top-1.5 text-slate-500 hover:text-slate-900 text-[10px]"
                     >
                       {showPassword ? "Hide" : "Show"}
                     </button>
@@ -1062,26 +1098,26 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             <button
               onClick={handleTest}
               disabled={testing || (!isWebcamSlot && !sourceUrl)}
-              className="btn-secondary text-xs flex items-center gap-1.5 px-3 py-1 disabled:opacity-40"
+              className="btn-secondary text-xs flex items-center gap-1.5 px-3 py-1.5 disabled:opacity-40"
             >
               {testing ? <Loader size={12} className="animate-spin" /> : <Eye size={12} />}
               {testing ? 'Testing…' : isWebcamSlot ? 'Test Webcam' : 'Test Connection'}
             </button>
-            <button onClick={handleSaveUrl} className="btn-primary text-xs px-3 py-1">Save Configuration</button>
-            <button onClick={() => setShowConfig(false)} className="btn-secondary text-xs px-3 py-1">Cancel</button>
+            <button onClick={handleSaveUrl} className="btn-primary text-xs px-3 py-1.5">Save Configuration</button>
+            <button onClick={() => setShowConfig(false)} className="btn-secondary text-xs px-3 py-1.5">Cancel</button>
           </div>
 
           {/* Test Diagnostic Result */}
           {testResult && (
             <div className={`p-2.5 rounded-lg text-xs flex items-start gap-2 border ${
-              testResult.ok ? 'bg-green-950/40 text-green-300 border-green-800/40' : 'bg-red-950/40 text-red-300 border-red-800/40'
+              testResult.ok ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-red-50 text-red-900 border-red-200'
             }`}>
               {testResult.ok ? (
                 <>
-                  <CheckCircle size={15} className="shrink-0 mt-0.5 text-green-400" />
+                  <CheckCircle size={15} className="shrink-0 mt-0.5 text-emerald-700" />
                   <div>
-                    <p className="font-semibold text-green-300">{testResult.message || 'Stream verified successfully!'}</p>
-                    <p className="text-[11px] text-green-400/80 mt-0.5">
+                    <p className="font-semibold text-emerald-900">{testResult.message || 'Stream verified successfully!'}</p>
+                    <p className="text-[11px] text-emerald-800 mt-0.5">
                       Format: {testResult.format || 'Live MJPEG'} &nbsp;·&nbsp;
                       Resolution: {testResult.resolution?.[0]}×{testResult.resolution?.[1]} px &nbsp;·&nbsp;
                       {testResult.fps ? `FPS: ${testResult.fps} · ` : ''}
@@ -1091,12 +1127,12 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                 </>
               ) : (
                 <>
-                  <XCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
+                  <XCircle size={15} className="shrink-0 mt-0.5 text-red-700" />
                   <div>
-                    <p className="font-semibold text-red-300">Connection Failed</p>
-                    <p className="text-[11px] text-red-400/80 mt-0.5">{testResult.error}</p>
+                    <p className="font-semibold text-red-900">Connection Failed</p>
+                    <p className="text-[11px] text-red-800 mt-0.5">{testResult.error}</p>
                     {testResult.tried?.length > 1 && (
-                      <p className="text-[10px] text-slate-400 mt-1">Tried endpoints: {testResult.tried.join(', ')}</p>
+                      <p className="text-[10px] text-slate-600 mt-1">Tried endpoints: {testResult.tried.join(', ')}</p>
                     )}
                   </div>
                 </>
@@ -1108,8 +1144,8 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
       {/* Error Message Strip */}
       {errorMsg && (
-        <div className="px-3 py-1.5 bg-red-950/50 text-red-300 text-xs flex items-start gap-1.5 border-b border-red-900/40">
-          <AlertTriangle size={13} className="shrink-0 mt-0.5 text-red-400" />
+        <div className="px-3 py-1.5 bg-red-50 text-red-800 text-xs flex items-start gap-1.5 border-b border-red-200">
+          <AlertTriangle size={13} className="shrink-0 mt-0.5 text-red-600" />
           <span className="leading-tight">{errorMsg}</span>
         </div>
       )}
@@ -1123,9 +1159,10 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
           <WebcamFeed
             camName={camMeta.name}
             running={running}
-            onActive={() => { setStatus('streaming'); setErrorMsg(null); }}
+            onActive={() => { setStatus('streaming'); setErrorMsg(null); updateDims(); }}
             onError={(msg) => { setStatus('offline'); setErrorMsg(msg); }}
             onDetection={handleWebcamDetection}
+            onVideoReady={updateDims}
           />
         ) : running ? (
           useStream ? (
@@ -1271,7 +1308,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
       </div>
 
       {/* Control Buttons */}
-      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-800/40 border-t border-slate-800">
+      <div className="flex items-center justify-between px-3.5 py-2.5 bg-slate-50 border-t border-slate-200">
         <div className="flex items-center gap-2">
           {!running ? (
             <button
@@ -1286,7 +1323,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
             <button
               onClick={handleStop}
               disabled={actionBusy}
-              className="btn-secondary text-xs flex items-center gap-1.5 px-3 py-1.5 text-red-300 hover:text-white"
+              className="bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 font-medium rounded-lg text-xs flex items-center gap-1.5 px-3 py-1.5 transition-colors"
             >
               {actionBusy ? <Loader size={12} className="animate-spin" /> : <Square size={12} />}
               Stop
@@ -1299,80 +1336,73 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
         </div>
 
         {isLive && (
-          <span className="text-[11px] text-slate-400 font-mono">
+          <span className="text-[11px] text-slate-600 font-mono">
             {isWebcamSlot && captureMode === 'browser' ? 'AI Push: Active' : useStream ? 'MJPEG Stream' : 'Snapshot Poll'}
           </span>
         )}
       </div>
 
-      {/* AI Health & Detection Telemetry Diagnostics */}
-      <div className="px-3.5 py-2 bg-slate-950/60 border-t border-slate-800/90 text-[11px] grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono">
-        <div>
-          <span className="text-slate-500 block text-[10px]">INFERENCE</span>
-          {(isLive && fps > 0) ? (
-            <span className="text-green-400 font-semibold">
-              ● Active {inferFps > 0 ? `(${inferFps} FPS)` : ''}
-            </span>
-          ) : (
-            <span className="text-slate-500 font-normal">○ Standby</span>
-          )}
-        </div>
-        <div>
-          <span className="text-slate-500 block text-[10px]">CAPTURE</span>
-          <span className={displayState === 'STREAMING' ? 'text-green-400 font-medium' : displayState === 'DEGRADED' ? 'text-amber-400 font-medium' : displayState === 'CONNECTING' ? 'text-amber-300' : 'text-slate-400'}>
-            {displayState === 'STREAMING' ? `${fps || 0} FPS (STREAMING)` : displayState === 'DEGRADED' ? `${fps || 0} FPS (DEGRADED)` : displayState === 'CONNECTING' ? 'Connecting…' : displayState === 'CONFIGURED' ? 'Ready (CONFIGURED)' : 'Offline'}
+      {/* Critical Alert Banner (visually prominent when active) */}
+      {hasCriticalAlert && (
+        <div className="px-3.5 py-2 bg-red-600 text-white text-xs font-bold flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5">
+            <ShieldAlert size={14} className="shrink-0" />
+            CRITICAL THREAT ACTIVE: {events[0]?.label || telemetry?.summary || 'Immediate Attention Required'}
           </span>
-        </div>
-        <div>
-          <span className="text-slate-500 block text-[10px]">DETECTIONS</span>
-          <span className="text-slate-300">
-            {events.length > 0 ? `${events.length} in session` : `${dbCamera.detections_count || 0} total`}
+          <span className="uppercase tracking-wider text-[10px] bg-white/20 px-2 py-0.5 rounded">
+            CRITICAL
           </span>
-        </div>
-        <div>
-          <span className="text-slate-500 block text-[10px]">ENGINES</span>
-          <span className="text-slate-300 truncate block" title={(dbCamera.assigned_detectors || (isCam1 ? ['Person Presence'] : (savedZone?.length >= 3 ? ['Zone Intrusion', 'Fall', 'Fire'] : ['Fall Detection', 'Fire Detection', 'Zone Intrusion (Disabled)'] ))).join(', ')}>
-            {isCam1 ? 'Person (YOLOv8n)' : (savedZone?.length >= 3 ? 'Zone · Fall · Fire' : 'Fall · Fire (No Zone)')}
-          </span>
-        </div>
-      </div>
-
-      {/* Live AI Telemetry Strip */}
-      {isLive && (
-        <div className="px-3.5 py-1.5 bg-slate-900/95 border-t border-slate-800/80 text-[11px] flex items-center justify-between gap-2 font-mono">
-          <div className="flex items-center gap-1.5 text-slate-300 truncate">
-            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shrink-0" />
-            <span className="text-slate-400 text-[10px] uppercase tracking-wider shrink-0">AI Live:</span>
-            <span className="text-cyan-200 font-medium truncate" title={telemetry?.summary || (isCam1 ? 'Tracking Persons · Upright' : 'Perimeter Clear · Monitoring Threats')}>
-              {telemetry?.summary || (isCam1 ? 'Tracking Persons · Upright' : 'Perimeter Clear · Monitoring Threats')}
-            </span>
-          </div>
-          {rotation > 0 && (
-            <span className="text-[10px] bg-slate-800 text-slate-300 px-1.5 py-0.5 rounded border border-slate-700 shrink-0 font-mono">
-              {rotation}°
-            </span>
-          )}
         </div>
       )}
+
+      {/* Simple Status & Detection Summary */}
+      <div className="px-3.5 py-2.5 bg-white border-t border-slate-200 flex items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
+              hasCriticalAlert
+                ? 'bg-red-600 text-white'
+                : hasWarningAlert
+                ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                : isLive
+                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                : 'bg-slate-100 text-slate-600 border border-slate-200'
+            }`}
+          >
+            {hasCriticalAlert ? 'CRITICAL' : hasWarningAlert ? 'WARNING' : isLive ? 'SAFE' : 'STANDBY'}
+          </span>
+          <span className="text-slate-800 font-medium truncate" title={telemetry?.summary}>
+            {isLive
+              ? (telemetry?.summary || (isCam1 ? 'Watching for people' : 'Area clear'))
+              : displayState === 'CONFIGURED'
+              ? 'Camera ready — press Start Monitoring'
+              : 'Camera offline'}
+          </span>
+        </div>
+
+        <span className="text-[11px] text-slate-500 shrink-0">
+          {isCam1 ? 'People Detection' : (savedZone?.length >= 3 ? 'Fire · Fall · Area' : 'Fire · Fall')}
+        </span>
+      </div>
 
       {/* Zone Action Feedback Banner */}
       {zoneFeedback && (
         <div className={`px-3.5 py-2 text-xs flex items-center justify-between border-t transition-all ${
           zoneFeedback.type === 'error'
-            ? 'bg-red-950/70 text-red-300 border-red-800/50'
+            ? 'bg-red-50 text-red-800 border-red-200'
             : zoneFeedback.type === 'success'
-            ? 'bg-green-950/70 text-green-300 border-green-800/50'
-            : 'bg-amber-950/70 text-amber-300 border-amber-800/50'
+            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+            : 'bg-amber-50 text-amber-800 border-amber-200'
         }`}>
           <div className="flex items-center gap-2">
-            {zoneFeedback.type === 'error' ? <AlertTriangle size={14} className="text-red-400 shrink-0" />
-             : zoneFeedback.type === 'success' ? <CheckCircle size={14} className="text-green-400 shrink-0" />
-             : <Crosshair size={14} className="text-amber-400 shrink-0" />}
+            {zoneFeedback.type === 'error' ? <AlertTriangle size={14} className="text-red-600 shrink-0" />
+             : zoneFeedback.type === 'success' ? <CheckCircle size={14} className="text-emerald-600 shrink-0" />
+             : <Crosshair size={14} className="text-amber-700 shrink-0" />}
             <span>{zoneFeedback.message}</span>
           </div>
           <button
             onClick={() => setZoneFeedback(null)}
-            className="text-slate-400 hover:text-white text-xs ml-2 p-0.5 rounded"
+            className="text-slate-500 hover:text-slate-900 text-xs ml-2 p-0.5 rounded"
           >
             ✕
           </button>
@@ -1381,20 +1411,20 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
       {/* Role / Restricted Zone Control Toolbar */}
       {isCam1 ? (
-        <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1.5 text-blue-300 font-medium">
-            <Eye size={13} className="text-blue-400" />
+        <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
+          <div className="flex items-center gap-1.5 text-blue-800 font-medium">
+            <Eye size={13} className="text-blue-600" />
             <span>Monitored: Person Presence (YOLOv8n)</span>
           </div>
-          <span className="text-[10px] text-blue-300 bg-blue-950/80 px-2 py-0.5 rounded border border-blue-800/60 font-mono">
+          <span className="text-[10px] text-blue-800 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 font-mono">
             Tracking &amp; Cooldown Active
           </span>
         </div>
       ) : (
-        <div className="px-3.5 py-2.5 bg-slate-900 border-t border-slate-800 flex items-center justify-between gap-2 flex-wrap text-xs">
+        <div className="px-3.5 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2 flex-wrap text-xs">
           <div className="flex items-center gap-1.5">
-            <Crosshair size={13} className={isDrawing ? 'text-red-400 animate-pulse' : savedZone?.length >= 3 ? 'text-amber-400' : 'text-slate-500'} />
-            <span className="text-slate-300 font-medium">
+            <Crosshair size={13} className={isDrawing ? 'text-red-600 animate-pulse' : savedZone?.length >= 3 ? 'text-amber-600' : 'text-slate-400'} />
+            <span className="text-slate-700 font-medium">
               {isDrawing
                 ? `Drawing Zone (${drawingPoints.length} pts)`
                 : savedZone?.length >= 3
@@ -1408,17 +1438,17 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
               <>
                 <button
                   onClick={handleStartDrawing}
-                  className="btn-secondary text-[11px] px-2.5 py-1 flex items-center gap-1 border border-slate-700 text-slate-200 hover:text-white"
+                  className="btn-secondary text-[11px] px-2.5 py-1 flex items-center gap-1"
                   title="Draw a custom restricted polygon area on this camera"
                 >
-                  <Edit3 size={11} className="text-amber-400" />
+                  <Edit3 size={11} className="text-amber-600" />
                   Draw Zone
                 </button>
                 {savedZone?.length >= 3 && (
                   <button
                     onClick={handleClearZone}
                     disabled={zoneSaving}
-                    className="btn-secondary text-[11px] px-2 py-1 flex items-center gap-1 text-red-400 hover:text-red-300 border border-red-950/60"
+                    className="bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-[11px] px-2 py-1 flex items-center gap-1 transition-colors"
                     title="Clear the saved restricted zone"
                   >
                     <Trash2 size={11} />
@@ -1431,7 +1461,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                 <button
                   onClick={handleSaveZone}
                   disabled={zoneSaving || drawingPoints.length < 3 || checkPolygonSelfIntersection(drawingPoints)}
-                  className="bg-green-700 hover:bg-green-600 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] px-2.5 py-1 rounded font-medium flex items-center gap-1 transition shadow-sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-[11px] px-2.5 py-1 rounded-lg font-medium flex items-center gap-1 transition shadow-xs"
                   title={checkPolygonSelfIntersection(drawingPoints) ? "Cannot save self-intersecting polygon" : "Save this restricted polygon"}
                 >
                   {zoneSaving ? <Loader size={11} className="animate-spin" /> : <Check size={11} />}
@@ -1440,7 +1470,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                 <button
                   onClick={handleCancelDrawing}
                   disabled={zoneSaving}
-                  className="bg-slate-700 hover:bg-slate-600 text-slate-200 text-[11px] px-2 py-1 rounded flex items-center gap-1 transition"
+                  className="btn-secondary text-[11px] px-2 py-1 flex items-center gap-1"
                   title="Cancel drawing without saving"
                 >
                   <X size={11} />
@@ -1449,7 +1479,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
                 <button
                   onClick={handleClearZone}
                   disabled={zoneSaving || drawingPoints.length === 0}
-                  className="bg-red-950/70 hover:bg-red-900/80 text-red-300 text-[11px] px-2 py-1 rounded border border-red-800/40 flex items-center gap-1 transition disabled:opacity-40"
+                  className="bg-red-50 hover:bg-red-100 text-red-700 text-[11px] px-2 py-1 rounded-lg border border-red-200 flex items-center gap-1 transition disabled:opacity-40"
                   title="Clear in-progress points"
                 >
                   <Trash2 size={11} />
@@ -1463,16 +1493,16 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 
       {/* Real-time Threat Event Log */}
       {events.length > 0 && (
-        <div className="px-3.5 pb-3 pt-1 space-y-1.5 border-t border-slate-800/80 bg-slate-950/40">
-          <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">Recent AI Detections</p>
+        <div className="px-3.5 pb-3 pt-2 space-y-1.5 border-t border-slate-200 bg-white">
+          <p className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">Recent AI Detections</p>
           {events.slice(0, 3).map((ev, i) => (
             <div key={i} className="flex items-center justify-between text-xs py-0.5">
-              <span className="flex items-center gap-1.5 text-slate-300 font-medium truncate max-w-[200px]">
-                <AlertTriangle size={11} className="text-amber-400 shrink-0" />
+              <span className="flex items-center gap-1.5 text-slate-800 font-medium truncate max-w-[200px]">
+                <AlertTriangle size={11} className="text-amber-600 shrink-0" />
                 {ev.label || ev.threat_type}
               </span>
               <span className={`text-[10px] px-1.5 py-0.5 rounded uppercase font-semibold border ${
-                SEVERITY_STYLES[ev.severity] || 'bg-slate-700 text-slate-200'
+                SEVERITY_STYLES[ev.severity] || 'bg-slate-100 text-slate-700 border-slate-200'
               }`}>
                 {ev.severity} ({Math.round(ev.confidence * 100)}%)
               </span>
@@ -1485,7 +1515,7 @@ function CameraCard({ camMeta, dbCamera, canEdit, onRefresh, onThreatDetected })
 }
 
 // ─── WebcamFeed Component (Laptop Built-in Camera) ─────────────────────────
-function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
+function WebcamFeed({ camName, running, onActive, onError, onDetection, onVideoReady }) {
   const videoRef = useRef(null);
   const canvasRef = useRef(null);
   const streamRef = useRef(null);
@@ -1592,7 +1622,14 @@ function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
 
   return (
     <div className="relative w-full h-full">
-      <video ref={videoRef} muted playsInline className="w-full h-full object-contain" />
+      <video
+        ref={videoRef}
+        muted
+        playsInline
+        onLoadedMetadata={() => onVideoReady?.()}
+        onResize={() => onVideoReady?.()}
+        className="w-full h-full object-contain"
+      />
       <canvas ref={canvasRef} className="hidden" />
       {active && (
         <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 text-[11px] bg-slate-900/80 text-green-400 font-mono px-2 py-0.5 rounded border border-green-800/40">
@@ -1608,56 +1645,56 @@ function WebcamFeed({ camName, running, onActive, onError, onDetection }) {
 function IPWebcamGuide() {
   const [open, setOpen] = useState(false);
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 overflow-hidden">
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
       <button
         onClick={() => setOpen(!open)}
-        className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-slate-800/40 transition"
+        className="w-full flex items-center justify-between px-4 py-3.5 text-left hover:bg-slate-50 transition"
       >
-        <span className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-          <Settings size={15} className="text-accent" />
+        <span className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+          <Settings size={15} className="text-blue-600" />
           Android Phone Camera Integration (WebCap / IP Webcam) &amp; Hotspot Guide
         </span>
-        <span className="text-slate-400 text-xs font-medium">{open ? 'Hide Guide ▲' : 'Show Guide ▼'}</span>
+        <span className="text-slate-600 text-xs font-medium">{open ? 'Hide Guide ▲' : 'Show Guide ▼'}</span>
       </button>
 
       {open && (
-        <div className="px-4 pb-5 text-xs text-slate-300 space-y-4 border-t border-slate-800 pt-4">
+        <div className="px-4 pb-5 text-xs text-slate-700 space-y-4 border-t border-slate-200 pt-4 bg-slate-50">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 1: Network Connection (Local Wi-Fi or Hotspot)</p>
-              <p className="text-slate-400 leading-relaxed">
+              <p className="font-semibold text-slate-900">Step 1: Network Connection (Local Wi-Fi or Hotspot)</p>
+              <p className="text-slate-600 leading-relaxed">
                 Turn on the <strong>Mobile Hotspot</strong> on one phone or connect all phones and the laptop to the same Wi-Fi router. All devices receive local IP addresses on the same subnet (e.g. <code>192.168.43.x</code> or <code>192.168.1.x</code>).
               </p>
             </div>
 
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 2: Start Camera Stream in WebCap</p>
-              <p className="text-slate-400 leading-relaxed">
+              <p className="font-semibold text-slate-900">Step 2: Start Camera Stream in WebCap</p>
+              <p className="text-slate-600 leading-relaxed">
                 Open <strong>WebCap</strong> (or <strong>IP Webcam</strong>) on each Android phone and start broadcasting. The phone will display its streaming URL (e.g. <code>http://&lt;phone-ip&gt;:8080/video</code>).
               </p>
             </div>
 
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 3: Test and Auto-Detect Stream in WatchNet</p>
-              <p className="text-slate-400 leading-relaxed">
-                Click ⚙️ on the corresponding camera card. Paste the URL shown on the phone. Click <strong>Test Connection</strong>. WatchNet automatically probes the phone, parses WebCap's video stream, and verifies connectivity.
+              <p className="font-semibold text-slate-900">Step 3: Test and Auto-Detect Stream in WatchNet</p>
+              <p className="text-slate-600 leading-relaxed">
+                Click ⚙️ on the corresponding camera card. Paste the URL shown on the phone. Click <strong>Test Connection</strong>. WatchNet automatically probes the phone, parses WebCap&apos;s video stream, and verifies connectivity.
               </p>
             </div>
 
             <div className="space-y-1">
-              <p className="font-semibold text-slate-100">Step 4: Save &amp; Start Live Monitoring</p>
-              <p className="text-slate-400 leading-relaxed">
-                Optionally name your room/location (e.g. "Living Room", "Front Door"). Click <strong>Save Configuration</strong>, then click <strong>Start</strong> to begin real-time surveillance and AI threat detection.
+              <p className="font-semibold text-slate-900">Step 4: Save &amp; Start Live Monitoring</p>
+              <p className="text-slate-600 leading-relaxed">
+                Optionally name your room/location (e.g. &quot;Living Room&quot;, &quot;Front Door&quot;). Click <strong>Save Configuration</strong>, then click <strong>Start</strong> to begin real-time surveillance and AI threat detection.
               </p>
             </div>
           </div>
 
-          <div className="rounded-lg border border-blue-800/40 bg-blue-950/20 p-3 text-blue-200">
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-blue-900">
             <p className="font-bold mb-1">Android Hotspot &amp; Windows Mobile Hotspot (Recommended for zero network isolation):</p>
-            <p className="text-slate-300 leading-relaxed mb-1.5">
+            <p className="text-blue-800 leading-relaxed mb-1.5">
               <strong>Campus/Corporate Wi-Fi Client Isolation:</strong> University or public Wi-Fi networks block direct phone-to-laptop connections (Error ETIMEDOUT).
             </p>
-            <p className="text-slate-300 leading-relaxed">
+            <p className="text-blue-800 leading-relaxed">
               <strong>Quick Fix:</strong> Turn on <strong>Mobile Hotspot in Windows</strong> (Settings &gt; Network &amp; Internet &gt; Mobile Hotspot). Connect your phone to this hotspot. In IP Webcam / WebCap, note the new IP (typically <code>192.168.137.x:8080</code>) and enter it in WatchNet. This provides a direct, uninterrupted link with zero isolation!
             </p>
           </div>
