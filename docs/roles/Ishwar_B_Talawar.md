@@ -54,3 +54,4 @@
 - **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Verified 30-worker LAN discovery scan detects all four active phones automatically and saves their stream links into cameras table.
 - **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Monitored FastAPI Uvicorn server logs during extended multi-phone trials to catch any socket leaks or MJPEG disconnect exceptions.
 - **2026-11-13 (Phase 5: Integration, Testing and Refinement):** Verified verify_live_api.py covering auth tokens, camera configuration updates, rotation zone save, and incident acknowledge responses.
+- **2026-11-16 (Phase 5: Integration, Testing and Refinement):** Verified Fast2SMS dry-run log consistency across 5 audited critical records (#259, 260, 263, 264, 271) and tested .env SMS flag toggles.
