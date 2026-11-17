@@ -14,7 +14,14 @@ if exist "%~dp0backend\venv\Scripts\uvicorn.exe" (
     goto end
 )
 
-REM 2. Check sibling workspace venv
+REM 2. Check root virtual environment
+if exist "%~dp0venv\Scripts\uvicorn.exe" (
+    echo Using root virtual environment...
+    "%~dp0venv\Scripts\uvicorn.exe" app.main:app --host 127.0.0.1 --port 8000 --reload
+    goto end
+)
+
+REM 3. Check sibling workspace venv
 if exist "%~dp0..\watchnet\venv\Scripts\uvicorn.exe" (
     echo Using workspace virtual environment...
     "%~dp0..\watchnet\venv\Scripts\uvicorn.exe" app.main:app --host 127.0.0.1 --port 8000 --reload

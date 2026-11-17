@@ -55,3 +55,4 @@
 - **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Monitored FastAPI Uvicorn server logs during extended multi-phone trials to catch any socket leaks or MJPEG disconnect exceptions.
 - **2026-11-13 (Phase 5: Integration, Testing and Refinement):** Verified verify_live_api.py covering auth tokens, camera configuration updates, rotation zone save, and incident acknowledge responses.
 - **2026-11-16 (Phase 5: Integration, Testing and Refinement):** Verified Fast2SMS dry-run log consistency across 5 audited critical records (#259, 260, 263, 264, 271) and tested .env SMS flag toggles.
+- **2026-11-17 (Phase 5: Integration, Testing and Refinement):** Verified clean fresh virtual environment setup steps (requirements.txt) so WatchNet boots cleanly on a second test laptop.
