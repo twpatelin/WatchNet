@@ -57,3 +57,4 @@
 - **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Ran sustained live multi-camera trials across entrance Channel 1 and hallway Channel 2, observing person tracking, zone crossing, and fall checks.
 - **2026-11-12 (Phase 5: Integration, Testing and Refinement):** Conducted live fire & multi-threat trials on Channel 2 and tested Channels 3, 4, and 5 concurrently to confirm system stability without crashes.
 - **2026-11-14 (Phase 5: Integration, Testing and Refinement):** Analyzed confidence distributions across all 146 li detections (70.4% combined mean: Person 68.7%, Fire 74.7%, Zone 67.6%, Fall 73.5%).
+- **2026-11-17 (Phase 5: Integration, Testing and Refinement):** Refined repository packaging notes (HOW_TO_RUN_ON_ANOTHER_LAPTOP.md and conducted full clean-boot launch test from .bat script.
