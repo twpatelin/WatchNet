@@ -57,3 +57,4 @@
 - **2026-11-14 (Phase 5: Integration, Testing and Refinement):** Audited EventVideoRecorder output coverage across the 146 operational rows: measured 116 ready clips (79.5%), mean 12.88 s, range 0.42 s-24.08 s.
 - **2026-11-16 (Phase 5: Integration, Testing and Refinement):** Cleaned temporary benchmark debris and verified watchnet.db backup/integrity before pre-final demonstration.
 - **2026-11-18 (Phase 5: Integration, Testing and Refinement):** review. Demonstrated live SQLite WAL audit breakdown (146
+- **2026-11-20 (Phase 5: Integration, Testing and Refinement):** Verified automatic disk retention trim test above 2048 MB threshold safely reduces oldest video directory clips without breaking active recordings.
