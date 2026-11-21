@@ -57,3 +57,4 @@
 - **2026-11-16 (Phase 5: Integration, Testing and Refinement):** Verified Fast2SMS dry-run log consistency across 5 audited critical records (#259, 260, 263, 264, 271) and tested .env SMS flag toggles.
 - **2026-11-17 (Phase 5: Integration, Testing and Refinement):** Verified clean fresh virtual environment setup steps (requirements.txt) so WatchNet boots cleanly on a second test laptop.
 - **2026-11-19 (Phase 5: Integration, Testing and Refinement):** Cleaned unused legacy debug routes and double-checked requirements.txt and .env.example consistency.
+- **2026-11-21 (Phase 5: Integration, Testing and Refinement):** Consolidated REST/ WebSocket endpoint documentation table (Table 4.2) matching every active FastAPI route verbatim.
