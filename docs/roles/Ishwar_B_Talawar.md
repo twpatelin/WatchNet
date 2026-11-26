@@ -59,3 +59,4 @@
 - **2026-11-19 (Phase 5: Integration, Testing and Refinement):** Cleaned unused legacy debug routes and double-checked requirements.txt and .env.example consistency.
 - **2026-11-21 (Phase 5: Integration, Testing and Refinement):** Consolidated REST/ WebSocket endpoint documentation table (Table 4.2) matching every active FastAPI route verbatim.
 - **2026-11-24 (Phase 5: Integration, Testing and Refinement):** Conducted final backend sanity check on clean Windows startup script and confirmed zero lingering temporary files.
+- **2026-11-26 (Phase 5: Integration, Testing and Refinement):** Verified clean repo packaging excludes bloated cache/log noise while preserving runnable scripts and weights.
