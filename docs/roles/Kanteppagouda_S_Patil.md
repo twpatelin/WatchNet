@@ -49,3 +49,15 @@
 - **2026-10-29 (Phase 4: Development and Implementation):** Ran test_orientation_and_telemetry.py and test_zone_intrusion_fix.py confirming rotated detections save upright snapshots.
 - **2026-10-30 (Phase 4: Development and Implementation):** Audited database records generated across October development commits and began separating dev fixtures cleanly for Phase 5 verification.
 - **2026-10-31 (Phase 4: Development and Implementation):** Prepared full test execution checklist covering negative false-positive clips, LE2I fall
+- **2026-11-03 (Phase 5: Integration, Testing and Refinement):** Executed false-positive immunity scripts (test_false_positive_immunity.p checking dim corridor frames and non-person blobs.
+- **2026-11-06 (Phase 5: Integration, Testing and Refinement):** Tested benchmark_fire_dfire.py and test_live_and_upload_fire.py, confirming smoke outputs stay
+- **2026-11-07 (Phase 5: Integration, Testing and Refinement):** Executed TC-09 canonical path security test checking forged .. directory traversal download URLs (HTTP 403) and UI safe clip deletes.
+- **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Verified database backup & clean test reset procedures before running full multi-
+- **2026-11-12 (Phase 5: Integration, Testing and Refinement):** Verified SMS episode duplicate suppression logs when sequential Critical Fire hits occurred within 13 seconds of an unacknowledged alert.
+- **2026-11-14 (Phase 5: Integration, Testing and Refinement):** Audited EventVideoRecorder output coverage across the 146 operational rows: measured 116 ready clips (79.5%), mean 12.88 s, range 0.42 s-24.08 s.
+- **2026-11-16 (Phase 5: Integration, Testing and Refinement):** Cleaned temporary benchmark debris and verified watchnet.db backup/integrity before pre-final demonstration.
+- **2026-11-18 (Phase 5: Integration, Testing and Refinement):** review. Demonstrated live SQLite WAL audit breakdown (146
+- **2026-11-20 (Phase 5: Integration, Testing and Refinement):** Verified automatic disk retention trim test above 2048 MB threshold safely reduces oldest video directory clips without breaking active recordings.
+- **2026-11-23 (Phase 5: Integration, Testing and Refinement):** Cross-checked all numerical figures (74, 33, 23, 16, 70.4%, 116 / 79.5%, 12.88 s, 5 SMS rows) against SQLite database output.
+- **2026-11-26 (Phase 5: Integration, Testing and Refinement):** Archived final empirical database snapshots and matplotlib test summary charts for December report drafting.
+- **2026-11-30 (Phase 5: Integration, Testing and Refinement):** Compiled all audited testing numbers, TC-01-TC-09 logs, and confidence charts ready for Chapter 4.5 and Chapter 5.
