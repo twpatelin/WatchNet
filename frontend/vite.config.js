@@ -7,18 +7,18 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Proxy all /api, /evidence, /thumbnails calls to the FastAPI backend
+      // Proxy all /api, /evidence, /thumbnails calls to the IPv4 FastAPI backend
       '/api': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
         ws: true,
       },
       '/evidence': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
       '/thumbnails': {
-        target: 'http://localhost:8000',
+        target: 'http://127.0.0.1:8000',
         changeOrigin: true,
       },
     },

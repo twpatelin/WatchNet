@@ -16,18 +16,59 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Clear expired/invalid JWT sessions cleanly on 401 so stale tokens return to Sign In
+api.interceptors.response.use(
+  (res) => res,
+  (error) => {
+    const status = error?.response?.status;
+    const url = error?.config?.url || '';
+    if (status === 401 && !url.includes('/auth/login') && !url.includes('/auth/register')) {
+      localStorage.removeItem('watchnet_token');
+      localStorage.removeItem('watchnet_user');
+      window.dispatchEvent(new Event('watchnet:unauthorized'));
+    }
+    return Promise.reject(error);
+  }
+);
+
 // ---- Auth ----
 export const login = (email, password) =>
   api.post('/auth/login', { email, password }).then(r => r.data);
 
-export const register = (name, email, password) =>
-  api.post('/auth/register', { name, email, password }).then(r => r.data);
+export const register = (name, email, password, mobileNumber = '') =>
+  api.post('/auth/register', { name, email, password, mobile_number: mobileNumber }).then(r => r.data);
+
+export const updateMobileNumber = (mobileNumber) =>
+  api.put('/auth/mobile', { mobile_number: mobileNumber }).then(r => r.data);
 
 export const getMe = () =>
   api.get('/auth/me').then(r => r.data);
 
 export const getHealth = () =>
   api.get('/health').then(r => r.data);
+
+// ---- Critical SMS Notifications ----
+export const getSmsStatus = (limit = 10) =>
+  api.get('/notifications/sms/status', { params: { limit } }).then(r => r.data);
+
+export const testSmsAlert = () =>
+  api.post('/notifications/sms/test').then(r => r.data);
+
+// ---- Evidence Storage Management ----
+export const listEvidence = (params = {}) =>
+  api.get('/evidence', { params }).then(r => r.data);
+
+export const deleteEvidence = (paths) =>
+  api.post('/evidence/delete', { paths }).then(r => r.data);
+
+export const deleteAllEvidence = () =>
+  api.post('/evidence/delete-all').then(r => r.data);
+
+export const evidenceFileUrl = (relPath) => {
+  if (!relPath) return null;
+  const token = localStorage.getItem('watchnet_token') || '';
+  return `/api/evidence/file?path=${encodeURIComponent(relPath)}&token=${token}`;
+};
 
 // ---- Videos ----
 export const uploadVideo = (formData, onProgress) =>
