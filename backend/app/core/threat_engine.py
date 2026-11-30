@@ -149,7 +149,60 @@ def get_fight_model():
     return _fight_model
 
 
-# ─── 1. Fire Detection (Neural YOLOv8 Model Only — No Color Fallback) ───────
+# ─── 1. Fire Detection (Neural YOLOv8 Model + Incandescent Verification) ────
+
+def _compute_flame_luminance_stats(
+    frame_bgr: np.ndarray,
+    bbox: tuple[float, float, float, float],
+) -> dict[str, float]:
+    """
+    Measures physical flame light-emission properties inside a candidate region:
+      - hot_core:   fraction of bright incandescent yellow/white core pixels (V>=238, R>=220, G>=140)
+      - flame_glow: fraction of warm luminous orange/red pixels (R>G>B, V>=195, S>=50)
+      - max_v / p98_v: peak HSV value (distinguishes radiant combustion from matte clothes/walls)
+    """
+    h_img, w_img = frame_bgr.shape[:2]
+    x1, y1, x2, y2 = bbox
+    xi1, yi1 = max(0, int(x1)), max(0, int(y1))
+    xi2, yi2 = min(w_img, int(x2)), min(h_img, int(y2))
+    if xi2 <= xi1 or yi2 <= yi1:
+        return {"max_v": 0.0, "p98_v": 0.0, "hot_core": 0.0, "flame_glow": 0.0}
+    roi = frame_bgr[yi1:yi2, xi1:xi2]
+    hsv = cv2.cvtColor(roi, cv2.COLOR_BGR2HSV)
+    h_ch, s_ch, v_ch = cv2.split(hsv)
+    b_ch, g_ch, r_ch = cv2.split(roi)
+    hot_core = float(np.mean((v_ch >= 238) & (r_ch >= 220) & (g_ch >= 140)))
+    flame_glow = float(
+        np.mean(
+            ((h_ch <= 34) | (h_ch >= 165))
+            & (r_ch > g_ch)
+            & (r_ch > b_ch)
+            & (v_ch >= 195)
+            & (s_ch >= 50)
+        )
+    )
+    return {
+        "max_v": float(np.max(v_ch)),
+        "p98_v": float(np.percentile(v_ch, 98)),
+        "hot_core": hot_core,
+        "flame_glow": flame_glow,
+    }
+
+
+def _is_verified_luminous_flame(stats: dict[str, float], conf: float) -> bool:
+    """
+    Requires self-luminous combustion traits (peak brightness + hot core / warm halo),
+    eliminating matte red/orange walls, shirts, plastic objects, and cool white LED bulbs.
+    """
+    if stats["max_v"] < 232.0 or stats["flame_glow"] < 0.04:
+        return False
+    if stats["max_v"] >= 240.0 and stats["flame_glow"] >= 0.05:
+        if stats["hot_core"] >= 0.010 or (stats["p98_v"] >= 244.0 and stats["flame_glow"] >= 0.12):
+            return True
+    if conf >= 0.82 and stats["flame_glow"] >= 0.15 and stats["hot_core"] >= 0.004:
+        return True
+    return False
+
 
 def detect_fire(
     frame_bgr: np.ndarray,
@@ -157,20 +210,11 @@ def detect_fire(
     tracker_state: Optional[dict] = None,
     source_tag: str = "Live",
     frame_idx: int = 0,
-    imgsz: int = 384,
+    imgsz: int = 480,
 ) -> list[ThreatEvent]:
     """
-    Detects active fire/flame hazards strictly using fine-tuned YOLOv8n (fire_smoke_yolov8n.pt).
-    
-    CRITICAL SAFETY RULES:
-      1. Smoke detection is completely disabled. Predictions for class 'smoke' (cls_id == 0)
-         are strictly discarded and will NEVER generate threat events.
-      2. Color-only / chromatic fallbacks are strictly removed. A red, orange, or warm-colored
-         object alone will NEVER trigger a fire alert.
-      3. Geometry & Person Overlap: Rejects candidate boxes located on a person's upper torso
-         (colored clothing rejection), razor-thin line artifacts, and tiny sensor specks.
-      4. Spatio-temporal Confirmation: Requires spatial consistency (IoU or localized centroid)
-         across >= 3 distinct frames within the temporal window.
+    Detects active fire/flame hazards using fine-tuned YOLOv8n (fire_smoke_yolov8n.pt)
+    paired with luminous combustion verification and spatio-temporal confirmation.
     """
     s = get_settings()
     if not s.fire_detection_enabled:
@@ -192,7 +236,6 @@ def detect_fire(
                     label_name = r.names.get(cls_id, "").lower()
 
                     # STRICT RULE: Smoke detection is completely discontinued.
-                    # Ignore class 0 ('smoke') or any smoke prediction immediately.
                     if "smoke" in label_name or cls_id == 0:
                         continue
 
@@ -207,7 +250,7 @@ def detect_fire(
                         bw = max(1.0, x2 - x1)
                         bh = max(1.0, y2 - y1)
 
-                        # Check A: Geometry sanity (reject thin line artifacts, extreme aspect ratios, or tiny pixel specks)
+                        # Check A: Geometry sanity (reject thin line artifacts or tiny pixel specks)
                         if bw < 14 and bh < 14:
                             continue
                         if (bw / bh > 5.5) or (bh / bw > 5.5):
@@ -219,7 +262,17 @@ def detect_fire(
                         if bw > 0.85 * w_img and bh > 0.85 * h_img:
                             continue
 
-                        # Check B: Suppress false positives on bright orange/red clothing/torso
+                        # Check B1: Incandescent flame verification (eliminates matte red objects/clothes/walls/white LEDs)
+                        flame_stats = _compute_flame_luminance_stats(frame_bgr, (x1, y1, x2, y2))
+                        if not _is_verified_luminous_flame(flame_stats, conf):
+                            log.info(
+                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: non-luminous background/object maxV=%.0f hotCore=%.3f glow=%.3f) | DB Candidate: NO",
+                                source_tag, frame_idx, conf * 100, x1, y1, x2, y2,
+                                flame_stats["max_v"], flame_stats["hot_core"], flame_stats["flame_glow"],
+                            )
+                            continue
+
+                        # Check B2: Suppress matte colored clothing inside person torso unless strong luminous flame core exists
                         is_clothing_fp = False
                         if tracker_state is not None:
                             person_boxes = []
@@ -234,18 +287,20 @@ def detect_fire(
                             for px1, py1, px2, py2 in person_boxes:
                                 p_upper_y2 = py1 + 0.70 * (py2 - py1)
                                 if (px1 <= fcx <= px2) and (py1 <= fcy <= p_upper_y2):
-                                    if conf < 0.85:
+                                    has_strong_core = (flame_stats["hot_core"] >= 0.04 and flame_stats["max_v"] >= 245.0)
+                                    if conf < 0.85 and not has_strong_core:
                                         is_clothing_fp = True
                                         break
 
                         if is_clothing_fp:
                             log.info(
-                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: candidate inside person upper-torso with conf < 85%%) | DB Candidate: NO",
+                                "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: candidate inside person upper-torso without luminous flame core) | DB Candidate: NO",
                                 source_tag, frame_idx, conf * 100, x1, y1, x2, y2
                             )
                             continue
 
                         # Check C: Spatio-temporal multi-frame confirmation
+                        confirmed_conf = conf
                         if tracker_state is not None:
                             fire_hist = tracker_state.setdefault("fire_hits", [])
                             if not any(abs(h[0] - ts_sec) < 0.05 for h in fire_hist):
@@ -255,7 +310,6 @@ def detect_fire(
                             recent_hits = [h for h in fire_hist if ts_sec - h[0] <= window]
                             tracker_state["fire_hits"] = recent_hits
 
-                            # Spatial consistency: candidate must have spatial proximity to previous hits
                             fcx, fcy = (x1 + x2) / 2.0, (y1 + y2) / 2.0
                             spatially_correlated = []
                             for h in recent_hits:
@@ -263,13 +317,12 @@ def detect_fire(
                                 hcx, hcy = (h_box[0] + h_box[2]) / 2.0, (h_box[1] + h_box[3]) / 2.0
                                 iou = _calc_bbox_iou((x1, y1, x2, y2), h_box)
                                 dist = math.hypot(fcx - hcx, fcy - hcy)
-                                if iou > 0.05 or dist < 80.0:
+                                if iou > 0.05 or dist < 110.0:
                                     spatially_correlated.append(h)
 
-                            # Require distinct frames separated by >= 0.10s
                             distinct_hits = []
                             for h in spatially_correlated:
-                                if not any(abs(h[0] - dh[0]) < 0.10 for dh in distinct_hits):
+                                if not any(abs(h[0] - dh[0]) < 0.08 for dh in distinct_hits):
                                     distinct_hits.append(h)
 
                             if len(distinct_hits) < s.fire_min_hits:
@@ -279,15 +332,15 @@ def detect_fire(
                                 )
                                 continue
                             else:
+                                confirmed_conf = max(conf, max(h[1] for h in distinct_hits))
                                 log.info(
                                     "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: ACCEPTED (Spatio-temporally confirmed %d/%d hits in %.1fs) | DB Candidate: YES",
-                                    source_tag, frame_idx, conf * 100, x1, y1, x2, y2, len(distinct_hits), s.fire_min_hits, window
+                                    source_tag, frame_idx, confirmed_conf * 100, x1, y1, x2, y2, len(distinct_hits), s.fire_min_hits, window
                                 )
                         else:
-                            # Standalone frame evaluation without tracker_state: require high confidence
-                            if conf < 0.65:
+                            if conf < 0.55:
                                 log.info(
-                                    "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: standalone frame conf < 65%%) | DB Candidate: NO",
+                                    "[DIAGNOSTIC] [%s #%d] Model: fire_smoke_yolov8n | Class: fire | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: standalone frame conf < 55%%) | DB Candidate: NO",
                                     source_tag, frame_idx, conf * 100, x1, y1, x2, y2
                                 )
                                 continue
@@ -296,10 +349,10 @@ def detect_fire(
                             ThreatEvent(
                                 threat_type="fire",
                                 label="Active Fire Hazard Detected",
-                                severity="critical" if conf >= 0.75 else "high",
-                                confidence=round(conf, 3),
+                                severity="critical" if (confirmed_conf >= 0.50 or tracker_state is not None) else "high",
+                                confidence=round(confirmed_conf, 3),
                                 bbox=(x1, y1, x2, y2),
-                                details=f"YOLOv8 Fire classifier: {conf:.1%} confidence",
+                                details=f"YOLOv8 Fire classifier: {confirmed_conf:.1%} confidence",
                                 extra={"model": "fire_smoke_yolov8n", "class": "fire"},
                             )
                         )
@@ -555,6 +608,75 @@ def detect_violence_and_fighting(
 
 # ─── 4. Pose-Based Fall Detection ────────────────────────────────────────────
 
+def _is_unrotated_sideways_sitting(
+    frame_bgr: np.ndarray,
+    tracker_state: Optional[dict],
+    ts_sec: float,
+    cand_cx: float,
+    cand_cy: float,
+    h_img: int,
+) -> bool:
+    """
+    Distinguishes a truly unrotated sideways phone stream (e.g. phone held sideways while
+    the person sits upright in a chair) from a genuine sideways/profile fall onto the floor.
+    - If recent pose history shows an upright posture or rapid vertical drop, it is a fall (False).
+    - Otherwise verifies with rotated COCO prediction (cached up to 4s) that 90/270 deg
+      yields substantially higher upright confidence (>= 0.88 and >= +0.10 over 0 deg).
+    """
+    if tracker_state is not None:
+        hist = tracker_state.get("pose_history", [])
+        recent_up = [
+            p for p in hist
+            if (ts_sec - p["ts"] <= 5.0) and math.hypot(p["cx"] - cand_cx, p["cy"] - cand_cy) < 180.0
+        ]
+        if any(p.get("upright", False) for p in recent_up):
+            return False
+
+        cached = tracker_state.get("_sideways_rot_cache")
+        if cached and (ts_sec - cached["ts"] <= 4.0):
+            return bool(cached["is_rot_cam"])
+
+    is_rot_cam = False
+    try:
+        from .detector import _load_model
+        coco = _load_model()
+        r0 = coco.predict(frame_bgr, conf=0.25, imgsz=480, verbose=False)[0]
+        up_conf = max(
+            (float(b.conf[0]) for b in r0.boxes if r0.names[int(b.cls[0])] == "person"),
+            default=0.0,
+        ) if r0.boxes is not None else 0.0
+
+        best_rot_conf = 0.0
+        has_rot_chair = False
+        for rot_flag in (cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_90_COUNTERCLOCKWISE):
+            im_rot = cv2.rotate(frame_bgr, rot_flag)
+            rr = coco.predict(im_rot, conf=0.25, imgsz=480, verbose=False)[0]
+            if rr.boxes is not None:
+                p_conf = max(
+                    (float(b.conf[0]) for b in rr.boxes if rr.names[int(b.cls[0])] == "person"),
+                    default=0.0,
+                )
+                if p_conf > best_rot_conf:
+                    best_rot_conf = p_conf
+                if any(
+                    rr.names[int(b.cls[0])] in ("chair", "dining table", "couch", "tv", "laptop")
+                    and float(b.conf[0]) >= 0.28
+                    for b in rr.boxes
+                ):
+                    has_rot_chair = True
+
+        if best_rot_conf >= 0.88 and (best_rot_conf - up_conf) >= 0.10:
+            is_rot_cam = True
+        elif has_rot_chair and best_rot_conf >= 0.82 and (best_rot_conf - up_conf) >= 0.08:
+            is_rot_cam = True
+    except Exception:
+        is_rot_cam = False
+
+    if tracker_state is not None:
+        tracker_state["_sideways_rot_cache"] = {"ts": ts_sec, "is_rot_cam": is_rot_cam}
+    return is_rot_cam
+
+
 def detect_falls_with_pose(
     frame_bgr: np.ndarray,
     ts_sec: float,
@@ -566,10 +688,9 @@ def detect_falls_with_pose(
     """
     Detects person collapse / falls using YOLOv8-pose skeleton analysis.
     Criteria:
-      1. Rejects bottom-truncated close-up crops where hips are out of frame (prevents webcam sitting false alarms).
-      2. Rejects upright/seated postures where head is clearly above shoulders and torso angle is vertical.
-      3. Requires torso inclination angle >= fall_torso_angle_min_deg (>= 58 deg from vertical)
-         OR verified horizontal prone aspect ratio >= 1.40.
+      1. Rejects close-up upright webcam portraits (head upright above horizontal shoulders with hips off-frame).
+      2. Preserves genuine sideways/forward/backward floor falls while rejecting unrotated sideways phone views.
+      3. Requires horizontal torso inclination (>= 58 deg) & collapse geometry without planted leg support.
       4. Requires temporal confirmation across >= fall_min_hits frames within fall_temporal_window_sec.
     """
     s = get_settings()
@@ -595,17 +716,24 @@ def detect_falls_with_pose(
         kpts_xy = r.keypoints.xy.cpu().numpy()
         kpts_conf = r.keypoints.conf.cpu().numpy() if r.keypoints.conf is not None else None
 
+        if tracker_state is not None:
+            pose_hist = tracker_state.setdefault("pose_history", [])
+            pose_hist[:] = [p for p in pose_hist if ts_sec - p["ts"] <= 6.0]
+
         for idx, box in enumerate(boxes):
             x1, y1, x2, y2 = [float(v) for v in box]
             conf = float(confs[idx]) if idx < len(confs) else 0.5
             bw = max(x2 - x1, 1.0)
             bh = max(y2 - y1, 1.0)
             aspect_ratio = bw / bh
+            cand_cx = (x1 + x2) / 2.0
+            cand_cy = (y1 + y2) / 2.0
 
             kp = kpts_xy[idx]
             kp_c = kpts_conf[idx] if kpts_conf is not None else np.ones(17)
+            valid_kpts = int(sum(1 for kc in kp_c if float(kc) > 0.25))
 
-            skeletons.append({"bbox": (x1, y1, x2, y2), "kpts": kp, "conf": conf, "is_fall": False})
+            skeletons.append({"bbox": (x1, y1, x2, y2), "kpts": kp, "kpts_conf": kp_c, "valid_kpts": valid_kpts, "conf": conf, "is_fall": False})
 
             ls, rs = kp[5], kp[6]
             lh, rh = kp[11], kp[12]
@@ -616,49 +744,60 @@ def detect_falls_with_pose(
             has_shoulders = (ls_c > 0.25 or rs_c > 0.25)
             has_hips = (lh_c > 0.20 or rh_c > 0.20)
 
-            # Check 1: Bottom truncation (close-up webcam / seated at desk)
+            head_pts_y = [float(kp[i][1]) for i in range(5) if float(kp_c[i]) > 0.20]
+            head_pts_x = [float(kp[i][0]) for i in range(5) if float(kp_c[i]) > 0.20]
+            shoulder_pts_y = [float(kp[i][1]) for i in (5, 6) if float(kp_c[i]) > 0.20]
+            shoulder_pts_x = [float(kp[i][0]) for i in (5, 6) if float(kp_c[i]) > 0.20]
+            head_y = min(head_pts_y) if head_pts_y else y1
+            shoulder_y = min(shoulder_pts_y) if shoulder_pts_y else y1
+            avg_head_y = sum(head_pts_y) / len(head_pts_y) if head_pts_y else y1
+            avg_sho_y = sum(shoulder_pts_y) / len(shoulder_pts_y) if shoulder_pts_y else y1
+            avg_sho_x = sum(shoulder_pts_x) / len(shoulder_pts_x) if shoulder_pts_x else cand_cx
+            avg_head_x = sum(head_pts_x) / len(head_pts_x) if head_pts_x else cand_cx
+            is_head_above_shoulders = (shoulder_y - head_y > 0.10 * bh)
+
+            sho_dx = abs(rs[0] - ls[0])
+            sho_dy = abs(rs[1] - ls[1])
+            shoulders_mostly_horizontal = (has_shoulders and ls_c > 0.25 and rs_c > 0.25 and sho_dx > 1.15 * max(sho_dy, 1.0))
+
+            # Check 1: Close-up webcam chest/head portrait (never reject genuine wide floor falls)
             is_bottom_truncated = (y2 >= 0.93 * h_img)
-            if is_bottom_truncated and not has_hips:
+            is_close_portrait = (
+                is_bottom_truncated
+                and not has_hips
+                and has_shoulders
+                and y1 < 0.20 * h_img
+                and bh >= 0.55 * h_img
+                and (aspect_ratio < 1.40 or (shoulders_mostly_horizontal and is_head_above_shoulders))
+            )
+            if is_bottom_truncated and not has_hips and (aspect_ratio < 1.35 or is_close_portrait):
                 log.info(
-                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: bottom-truncated close-up crop y2=%.0f, hips unobserved; insufficient evidence) | DB Candidate: NO",
+                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: bottom-truncated upright/close-up crop y2=%.0f, hips unobserved; insufficient evidence) | DB Candidate: NO",
                     source_tag, frame_idx, conf * 100, x1, y1, x2, y2, y2
                 )
                 continue
 
-            # Check 1b: Camera rotation / sideways orientation detection (e.g. phone mounted in portrait, streaming landscape)
-            sho_dx = abs(rs[0] - ls[0])
-            sho_dy = abs(rs[1] - ls[1])
+            # Check 1b: Genuine sideways floor fall vs unrotated sideways phone stream
             is_sideways_orientation = (has_shoulders and sho_dy > 1.35 * max(sho_dx, 1.0))
-            if is_sideways_orientation and has_hips:
+            if is_sideways_orientation and has_hips and head_pts_x:
                 mid_sho_x = (ls[0] + rs[0]) / 2.0
                 mid_hip_x = (lh[0] + rh[0]) / 2.0
                 mid_sho_y = (ls[1] + rs[1]) / 2.0
                 mid_hip_y = (lh[1] + rh[1]) / 2.0
-
-                head_pts_x = [float(kp[i][0]) for i in range(5) if float(kp_c[i]) > 0.20]
-                if head_pts_x:
-                    avg_head_x = sum(head_pts_x) / len(head_pts_x)
-                    # Ordered along X axis: head -> shoulders -> hips indicates upright posture along phone body axis
-                    is_aligned_spine = (avg_head_x < mid_sho_x < mid_hip_x) or (avg_head_x > mid_sho_x > mid_hip_x)
-                    t_dx = abs(mid_sho_x - mid_hip_x)
-                    t_dy = abs(mid_sho_y - mid_hip_y)
-                    effective_angle = math.degrees(math.atan2(t_dy, max(t_dx, 1e-4)))
-                    effective_aspect = bh / max(bw, 1.0)  # in rotated frame, width along Y, height along X
-
-                    if is_aligned_spine and effective_angle < 45.0 and effective_aspect < 1.10:
+                is_aligned_spine = (avg_head_x < mid_sho_x < mid_hip_x) or (avg_head_x > mid_sho_x > mid_hip_x)
+                t_dx = abs(mid_sho_x - mid_hip_x)
+                t_dy = abs(mid_sho_y - mid_hip_y)
+                effective_angle = math.degrees(math.atan2(t_dy, max(t_dx, 1e-4)))
+                effective_aspect = bh / max(bw, 1.0)
+                if is_aligned_spine and effective_angle < 40.0 and effective_aspect < 1.05:
+                    if _is_unrotated_sideways_sitting(frame_bgr, tracker_state, ts_sec, cand_cx, cand_cy, h_img):
                         log.info(
                             "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: upright posture in rotated camera view, spine angle=%.1f deg, effective_aspect=%.2f) | DB Candidate: NO",
                             source_tag, frame_idx, conf * 100, x1, y1, x2, y2, effective_angle, effective_aspect
                         )
                         continue
 
-            # Check 2: Head vertical position relative to shoulders
-            head_pts_y = [float(kp[i][1]) for i in range(5) if float(kp_c[i]) > 0.20]
-            shoulder_pts_y = [float(kp[i][1]) for i in (5, 6) if float(kp_c[i]) > 0.20]
-            head_y = min(head_pts_y) if head_pts_y else y1
-            shoulder_y = min(shoulder_pts_y) if shoulder_pts_y else y1
-            is_head_above_shoulders = (shoulder_y - head_y > 0.10 * bh)
-
+            # Torso angle computation
             torso_angle = 0.0
             if has_shoulders and has_hips:
                 if ls_c > 0.25 and rs_c > 0.25:
@@ -679,15 +818,24 @@ def detect_falls_with_pose(
                 dy = abs(sy - hy)
                 torso_angle = math.degrees(math.atan2(dx, max(dy, 1e-4)))
 
+            # Record pose history for fall trajectory verification
+            if tracker_state is not None and has_shoulders and has_hips:
+                is_currently_upright = (torso_angle < 40.0 and aspect_ratio < 1.05)
+                tracker_state["pose_history"].append({
+                    "ts": ts_sec, "cx": cand_cx, "cy": cand_cy,
+                    "upright": is_currently_upright, "angle": torso_angle,
+                })
+
             # Check 3: Upright / seated / bending posture rejection
+            min_ar = 1.12 if torso_angle >= 65.0 else s.fall_aspect_ratio_min
             if has_shoulders and has_hips:
                 hip_y = (lh[1] + rh[1]) / 2.0 if (lh_c > 0.20 and rh_c > 0.20) else (lh[1] if lh_c > 0.20 else rh[1])
                 sho_y = (ls[1] + rs[1]) / 2.0 if (ls_c > 0.25 and rs_c > 0.25) else (ls[1] if ls_c > 0.25 else rs[1])
 
-                if torso_angle < s.fall_torso_angle_min_deg or aspect_ratio < s.fall_aspect_ratio_min:
+                if torso_angle < s.fall_torso_angle_min_deg or aspect_ratio < min_ar:
                     log.info(
                         "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: upright posture, torso_angle=%.1f deg < %.1f or aspect=%.2f < %.2f) | DB Candidate: NO",
-                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle, s.fall_torso_angle_min_deg, aspect_ratio, s.fall_aspect_ratio_min
+                        source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle, s.fall_torso_angle_min_deg, aspect_ratio, min_ar
                     )
                     continue
 
@@ -699,17 +847,14 @@ def detect_falls_with_pose(
                     )
                     continue
 
-                if is_head_above_shoulders and torso_angle < 68.0:
+                if is_head_above_shoulders and torso_angle < 62.0:
                     log.info(
-                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: head clearly above shoulders, torso_angle=%.1f deg < 68.0) | DB Candidate: NO",
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: head clearly above shoulders, torso_angle=%.1f deg < 62.0) | DB Candidate: NO",
                         source_tag, frame_idx, conf * 100, x1, y1, x2, y2, torso_angle
                     )
                     continue
 
                 # CRITICAL Check: Leg support rejection (Standing, Bending, Crouching)
-                # When bending over, aspect_ratio can reach >= 1.30 and torso_angle > 60 deg,
-                # BUT the person's legs remain firmly planted on the ground supporting the hips.
-                # Must reject REGARDLESS of aspect ratio if ankles are vertically beneath hips!
                 la, ra = kp[15], kp[16]
                 la_c, ra_c = float(kp_c[15]), float(kp_c[16])
                 has_ankles = (la_c > 0.20 or ra_c > 0.20)
@@ -736,39 +881,44 @@ def detect_falls_with_pose(
 
             # Check 4: Missing hips without verified horizontal posture
             if not has_hips:
-                shoulders_horizontal = (has_shoulders and abs(ls[0] - rs[0]) > 1.8 * abs(ls[1] - rs[1]))
-                if not (aspect_ratio >= 1.45 and not is_bottom_truncated and shoulders_horizontal and bw >= 80):
+                shoulders_horizontal = (has_shoulders and sho_dx > 1.8 * sho_dy)
+                sideways_collapsed = (
+                    has_shoulders
+                    and not is_close_portrait
+                    and abs(avg_head_y - avg_sho_y) <= 0.22 * bh
+                    and abs(avg_head_x - avg_sho_x) >= 0.18 * bw
+                )
+                if not (aspect_ratio >= 1.45 and bw >= 80 and (shoulders_horizontal or sideways_collapsed)):
                     log.info(
                         "[DIAGNOSTIC] [%s #%d] Model: YOLOv8-Pose | Class: person_fall_candidate | Conf: %.1f%% | BBox: (%.0f,%.0f,%.0f,%.0f) | Decision: REJECTED (Reason: missing hips and posture not verified horizontal prone) | DB Candidate: NO",
                         source_tag, frame_idx, conf * 100, x1, y1, x2, y2
                     )
                     continue
 
-            # Candidate fall evaluation: MUST satisfy BOTH horizontal torso angle and wide prone aspect ratio
+            # Candidate fall evaluation: MUST satisfy BOTH horizontal torso angle and prone/diagonal aspect ratio
             is_candidate = False
             if has_shoulders and has_hips:
-                if torso_angle >= s.fall_torso_angle_min_deg and aspect_ratio >= s.fall_aspect_ratio_min:
-                    if not (is_head_above_shoulders and torso_angle < 68.0):
+                if torso_angle >= s.fall_torso_angle_min_deg and aspect_ratio >= min_ar:
+                    if not (is_head_above_shoulders and torso_angle < 62.0):
                         is_candidate = True
-            elif not has_hips and aspect_ratio >= 1.45 and not is_bottom_truncated:
+            elif not has_hips and aspect_ratio >= 1.45 and not is_close_portrait:
                 is_candidate = True
 
             if is_candidate:
                 # Check 5: Spatio-temporal confirmation across multiple distinct frames
                 if tracker_state is not None:
                     fall_hist = tracker_state.setdefault("fall_hits", [])
-                    cand_cx = (x1 + x2) / 2.0
-                    cand_cy = (y1 + y2) / 2.0
                     fall_hist.append((ts_sec, conf, torso_angle, (x1, y1, x2, y2), cand_cx, cand_cy))
-                    window = s.fall_temporal_window_sec
+                    window = max(4.0, float(s.fall_temporal_window_sec))
                     recent_hits = [h for h in fall_hist if ts_sec - h[0] <= window]
                     tracker_state["fall_hits"] = recent_hits
 
                     # Filter for spatially consistent distinct hits (same person on floor, separated by >= 0.12s)
+                    match_rad = max(140.0, 0.25 * max(w_img, h_img))
                     distinct_hits = []
                     for h in recent_hits:
                         dist = math.hypot(h[4] - cand_cx, h[5] - cand_cy)
-                        if dist < 120.0:
+                        if dist < match_rad:
                             if not any(abs(h[0] - dh[0]) < 0.12 for dh in distinct_hits):
                                 distinct_hits.append(h)
 
@@ -864,63 +1014,95 @@ def update_person_trajectories_and_zones(
         return [], []
 
     poly_pts = get_polygon_pixel_points(active_polygon, w_img, h_img)
+    max_poly_y = float(np.max(poly_pts[:, 1])) if len(poly_pts) > 0 else float(h_img)
+    poly_area = float(cv2.contourArea(poly_pts)) if len(poly_pts) >= 3 else 0.0
+    frame_area = max(1.0, float(w_img * h_img))
+
+    zone_eval_count = int(tracker_state.get("zone_eval_count", 0)) + 1
+    tracker_state["zone_eval_count"] = zone_eval_count
+    suppressed_anchors = tracker_state.setdefault("suppressed_zone_anchors", [])
+    suppressed_anchors[:] = [a for a in suppressed_anchors if (ts_sec - a[2]) <= 12.0]
+
     tracks = tracker_state.setdefault("tracks", [])
     next_track_id = tracker_state.setdefault("next_track_id", 1)
 
     current_items = []
-    min_p_conf = max(0.48, s.yolo_conf)
+    min_p_conf = max(0.35, s.yolo_conf)
     for p in persons:
         x1, y1, x2, y2 = p.bbox
-        if p.confidence < min_p_conf or (x2 - x1) < 20 or (y2 - y1) < 35:
+        bw_p = x2 - x1
+        bh_p = y2 - y1
+        if p.confidence < min_p_conf or bw_p < 16 or bh_p < 28:
             continue
         cx = max(0.0, min(float(w_img - 1), (x1 + x2) / 2.0))
         cy = max(0.0, min(float(h_img - 1), y2))
 
-        # Ground-contact feet reference point:
-        # Strictly at the base of the person bounding box where feet contact the ground surface.
-        pt_feet = (cx, max(0.0, min(float(h_img - 1), y2 - 0.02 * (y2 - y1))))
+        # Ground-contact feet reference point at base of bounding box
+        pt_feet = (cx, max(0.0, min(float(h_img - 1), y2 - 0.03 * bh_p)))
 
         # Point polygon test: positive dist = strictly inside polygon interior
         dist_to_boundary = cv2.pointPolygonTest(poly_pts, (float(pt_feet[0]), float(pt_feet[1])), True)
         in_zone = (dist_to_boundary > 0.0)
+
+        # If person's feet are cropped past bottom of frame (close/desk-level view),
+        # validate lower-shin/knee proxy ONLY when zone covers the lower floor region (>= 65% height).
+        if not in_zone and y2 >= 0.94 * h_img and bh_p >= 0.35 * h_img and max_poly_y >= 0.65 * h_img:
+            pt_shin = (cx, min(pt_feet[1], max(y1 + 0.55 * bh_p, float(h_img) * 0.82)))
+            shin_dist = cv2.pointPolygonTest(poly_pts, (float(pt_shin[0]), float(pt_shin[1])), True)
+            if shin_dist > 0.0:
+                in_zone = True
+                dist_to_boundary = shin_dist
+                pt_feet = pt_shin
 
         current_items.append({
             "cx": cx,
             "cy": cy,
             "det": p,
             "in_zone": in_zone,
-            "feet_dist": dist_to_boundary,
+            "feet_dist": float(dist_to_boundary),
             "pt_feet": pt_feet,
         })
 
     updated_tracks = []
     used_indices = set()
+    matched_track_to_item: dict[int, int] = {}
     effective_max_dist = max(max_match_dist_px, 0.18 * max(w_img, h_img))
 
-    for track in tracks:
-        best_dist = float("inf")
-        best_idx = None
+    # Match (track, detection) pairs globally preferring active tracks over stale ghosts
+    cand_pairs = []
+    for t_idx, track in enumerate(tracks):
+        stale_sec = max(0.0, ts_sec - track.get("last_seen", ts_sec))
+        stale_penalty = max(0.0, stale_sec - 0.8) * 60.0
+        dt_scale = min(1.8, max(1.0, 1.0 + 0.5 * stale_sec))
+        max_dist_for_track = max(effective_max_dist, 0.25 * max(w_img, h_img)) * dt_scale
         for i, item in enumerate(current_items):
-            if i in used_indices:
-                continue
             dist = math.hypot(item["cx"] - track["cx"], item["cy"] - track["cy"])
             iou = _calc_bbox_iou(track.get("bbox", (0, 0, 0, 0)), item["det"].bbox)
-            if (dist < effective_max_dist or iou > 0.20) and dist < best_dist:
-                best_dist = dist
-                best_idx = i
+            if dist < max_dist_for_track or iou > 0.15:
+                cand_pairs.append((dist + stale_penalty, dist, t_idx, i))
+    cand_pairs.sort(key=lambda x: x[0])
+
+    for _, _, t_idx, i in cand_pairs:
+        if t_idx in matched_track_to_item or i in used_indices:
+            continue
+        matched_track_to_item[t_idx] = i
+        used_indices.add(i)
+
+    for t_idx, track in enumerate(tracks):
+        best_idx = matched_track_to_item.get(t_idx)
 
         if best_idx is not None:
             item = current_items[best_idx]
-            used_indices.add(best_idx)
 
             curr_in_zone = item["in_zone"]
             dist_to_boundary = item["feet_dist"]
 
             track["last_seen"] = ts_sec
-            track["cx"] = (track["cx"] * 0.6) + (item["cx"] * 0.4)
-            track["cy"] = (track["cy"] * 0.6) + (item["cy"] * 0.4)
+            track["cx"] = item["cx"]
+            track["cy"] = item["cy"]
             track["bbox"] = item["det"].bbox
             track["confidence"] = item["det"].confidence
+            track["feet_dist"] = float(dist_to_boundary)
             track["positions"].append((item["cx"], item["cy"], ts_sec))
             if len(track["positions"]) > 30:
                 track["positions"] = track["positions"][-30:]
@@ -966,8 +1148,8 @@ def update_person_trajectories_and_zones(
                 track["outside_count"] = outside_count
                 track["inside_count"] = 0
 
-                # Exit hysteresis: Feet must be clearly outside (dist < -6.0 px) for >= 3 frames
-                if dist_to_boundary < -6.0 and outside_count >= 3:
+                # Exit hysteresis: Feet clearly outside (dist < -4.0 px) for >= 2 frames resets episode
+                if dist_to_boundary < -4.0 and outside_count >= 2:
                     track["was_outside"] = True
                     if alerted_zone:
                         track["alerted_zone"] = False
@@ -976,8 +1158,10 @@ def update_person_trajectories_and_zones(
             track["in_zone"] = curr_in_zone
             updated_tracks.append(track)
         else:
-            if ts_sec - track["last_seen"] < 4.0:
+            if ts_sec - track["last_seen"] < 6.0:
                 updated_tracks.append(track)
+            elif not track.get("was_outside", True) and track.get("alerted_zone", False):
+                suppressed_anchors.append((track["cx"], track["cy"], ts_sec))
 
     for i, item in enumerate(current_items):
         if i not in used_indices:
@@ -986,19 +1170,35 @@ def update_person_trajectories_and_zones(
             curr_in_zone = item["in_zone"]
 
             if curr_in_zone:
-                # The person was ALREADY inside when track was first spawned!
-                # (e.g. startup presence or polygon drawn over an existing person)
-                # DO NOT fire an entry alert, because we never saw them enter from outside.
-                log.info(
-                    "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Track #%d initialized inside polygon at (%d,%d) | Startup presence -> Entry alert suppressed",
-                    source_tag, frame_idx, tid, int(item["cx"]), int(item["cy"])
+                near_suppressed = any(
+                    math.hypot(item["cx"] - ax, item["cy"] - ay) < max(90.0, 0.14 * max(w_img, h_img))
+                    for ax, ay, _ in suppressed_anchors
                 )
-                was_outside = False
-                inside_count = 1
-                outside_count = 0
-                alerted_zone = True
+                near_border = (0.0 < item["feet_dist"] <= max(55.0, 0.14 * min(w_img, h_img)))
+                crossed_in_after_startup = (
+                    zone_eval_count >= 4
+                    and not near_suppressed
+                    and (near_border or (poly_area / frame_area) <= 0.72)
+                )
+                if crossed_in_after_startup:
+                    was_outside = True
+                    inside_count = 1
+                    outside_count = 0
+                    alerted_zone = False
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Track #%d entered near zone edge at (%d,%d) after active monitoring -> Armed for 2-frame confirmation",
+                        source_tag, frame_idx, tid, int(item["cx"]), int(item["cy"])
+                    )
+                else:
+                    log.info(
+                        "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n_SpatialTracker | Track #%d initialized inside polygon at (%d,%d) | Startup presence -> Entry alert suppressed",
+                        source_tag, frame_idx, tid, int(item["cx"]), int(item["cy"])
+                    )
+                    was_outside = False
+                    inside_count = 1
+                    outside_count = 0
+                    alerted_zone = True
             else:
-                # The person initialized outside the zone
                 was_outside = True
                 inside_count = 0
                 outside_count = 1
@@ -1012,6 +1212,7 @@ def update_person_trajectories_and_zones(
                 "cy": item["cy"],
                 "bbox": item["det"].bbox,
                 "confidence": item["det"].confidence,
+                "feet_dist": float(item["feet_dist"]),
                 "positions": [(item["cx"], item["cy"], ts_sec)],
                 "in_zone": curr_in_zone,
                 "was_outside": was_outside,
@@ -1036,25 +1237,27 @@ def update_person_presence(
     tracker_state: dict,
     source_tag: str = "Live",
     frame_idx: int = 0,
-    min_conf: float = 0.50,
+    min_conf: float = 0.35,
     w_img: int = 640,
     h_img: int = 480,
 ) -> list[ThreatEvent]:
     """
     Evaluates person presence exclusively for Camera 1 (Person Detection Only).
-    Uses scale-aware multi-frame tracking (IoU + centroid distance), geometry sanity checks,
-    and confidence thresholding (>= 50%) to confirm persistent presence and prevent duplicate alert
-    flooding or false positives from textured fabrics, furniture, or shadows (Incident #110).
+    Supports sitting, standing, moving, distant (>=16x28 px), and dim-light subjects
+    via scale-aware multi-frame tracking, while suppressing duplicate alerts for
+    the same ongoing person.
     """
     events: list[ThreatEvent] = []
     tracks = tracker_state.setdefault("person_tracks", [])
+    recent_alerted = tracker_state.setdefault("person_recent_alerted", [])
+    recent_alerted = [ra for ra in recent_alerted if ts_sec - ra["ts"] < 25.0]
     next_id = tracker_state.setdefault("next_person_track_id", 1)
 
     matched_indices = set()
     updated_tracks = []
-    effective_max_dist = max(180.0, 0.22 * max(w_img, h_img))
+    effective_max_dist = max(180.0, 0.24 * max(w_img, h_img))
 
-    # Filter out detections that fail geometry or confidence checks
+    # Filter out extreme pixel noise while preserving distant, sitting, and crouching postures
     valid_persons: list[tuple[int, Detection]] = []
     for i, p in enumerate(persons):
         if p.confidence < min_conf:
@@ -1062,8 +1265,7 @@ def update_person_presence(
         bw = p.bbox[2] - p.bbox[0]
         bh = p.bbox[3] - p.bbox[1]
         aspect = bw / max(bh, 1.0)
-        # Reject tiny pixel noise or extreme aspect ratio distortions (human aspect ratio: 0.20 to 1.35)
-        if bw < 25 or bh < 45 or aspect < 0.20 or aspect > 1.35:
+        if bw < 16 or bh < 28 or aspect < 0.16 or aspect > 2.20:
             continue
         valid_persons.append((i, p))
 
@@ -1090,14 +1292,18 @@ def update_person_presence(
             track["cy"] = (track["cy"] * 0.6) + (cy * 0.4)
             track["bbox"] = p.bbox
             track["confidence"] = p.confidence
+            track["peak_conf"] = max(track.get("peak_conf", 0.0), p.confidence)
             track["hits"] = track.get("hits", 0) + 1
             track["last_seen"] = ts_sec
 
-            # Trigger alert once when track is confirmed (hits >= 2) and hasn't alerted yet
-            # If confidence is lower (<0.60), require 3 hits for extra stability
-            required_hits = 2 if p.confidence >= 0.60 else 3
+            if track.get("alerted", False):
+                recent_alerted.append({"cx": track["cx"], "cy": track["cy"], "bbox": p.bbox, "ts": ts_sec})
+
+            # Trigger alert once when confirmed: 2 hits at >=52% conf, 3 hits for lower-conf distant figures
+            required_hits = 2 if track["peak_conf"] >= 0.52 else 3
             if track["hits"] >= required_hits and not track.get("alerted", False):
                 track["alerted"] = True
+                recent_alerted.append({"cx": track["cx"], "cy": track["cy"], "bbox": p.bbox, "ts": ts_sec})
                 log.info(
                     "[DIAGNOSTIC] [%s #%d] Model: YOLOv8n | Class: person_detected | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED (Track #%d confirmed presence) | DB Candidate: YES",
                     source_tag, frame_idx, p.confidence * 100, p.bbox, track["id"]
@@ -1115,8 +1321,8 @@ def update_person_presence(
                 )
             updated_tracks.append(track)
         else:
-            # Keep track alive for 4.0s of absence before expiring
-            if ts_sec - track["last_seen"] < 4.0:
+            # Keep track alive across brief occlusions/confidence fluctuations (12s grace window)
+            if ts_sec - track["last_seen"] < 12.0:
                 updated_tracks.append(track)
 
     for orig_idx, p in valid_persons:
@@ -1125,19 +1331,27 @@ def update_person_presence(
             next_id += 1
             cx = (p.bbox[0] + p.bbox[2]) / 2.0
             cy = (p.bbox[1] + p.bbox[3]) / 2.0
+            # Prevent duplicate incidents if re-acquiring the exact same seated/stationary person within 25s
+            recently_seen_same_spot = any(
+                math.hypot(cx - ra["cx"], cy - ra["cy"]) < max(120.0, 0.18 * max(w_img, h_img))
+                or _calc_bbox_iou(p.bbox, ra["bbox"]) > 0.25
+                for ra in recent_alerted
+            )
             new_tr = {
                 "id": tid,
                 "cx": cx,
                 "cy": cy,
                 "bbox": p.bbox,
                 "confidence": p.confidence,
+                "peak_conf": p.confidence,
                 "hits": 1,
                 "last_seen": ts_sec,
-                "alerted": False,
+                "alerted": recently_seen_same_spot,
             }
             updated_tracks.append(new_tr)
 
     tracker_state["person_tracks"] = updated_tracks
+    tracker_state["person_recent_alerted"] = recent_alerted[-30:]
     tracker_state["next_person_track_id"] = next_id
     return events
 
@@ -1172,15 +1386,13 @@ def analyze_frame_threats(
     persons: list[Detection] = []
     vehicles: list[Detection] = []
 
-    # 1. Parse base YOLO object detections
+    # 1. Parse base YOLO object detections (ignore furniture/background confusers in visual HUD)
     for det in detections:
         lbl = det.label.lower()
         if lbl == "person":
             persons.append(det)
         elif lbl in ("car", "truck", "bus", "motorcycle"):
             vehicles.append(det)
-            normal_objects.append(det)
-        else:
             normal_objects.append(det)
 
     if tracker_state is None:
@@ -1203,14 +1415,16 @@ def analyze_frame_threats(
     if is_cam1:
         person_events = update_person_presence(
             persons, ts_sec, tracker_state,
-            source_tag=source_tag, frame_idx=frame_idx, min_conf=max(0.50, s.yolo_conf),
+            source_tag=source_tag, frame_idx=frame_idx, min_conf=max(0.35, s.yolo_conf),
             w_img=w_img, h_img=h_img
         )
         threat_events.extend(person_events)
 
         alerted_bboxes = {ev.bbox for ev in person_events}
         for p in persons:
-            if p.bbox not in alerted_bboxes:
+            bw = p.bbox[2] - p.bbox[0]
+            bh = p.bbox[3] - p.bbox[1]
+            if p.confidence >= max(0.35, s.yolo_conf) and bw >= 16 and bh >= 28 and p.bbox not in alerted_bboxes:
                 normal_objects.append(p)
 
         return threat_events, normal_objects
@@ -1227,32 +1441,45 @@ def analyze_frame_threats(
     pending_fall = bool(tracker_state.get("fall_hits"))
     pending_fire = bool(tracker_state.get("fire_hits"))
 
+    ai_cycle = int(tracker_state.get("ai_cycle", 0))
+    tracker_state["ai_cycle"] = ai_cycle + 1
+
     if eff_mode == "all":
-        # Always run Person/Zone intrusion on every frame for smooth trajectory tracking
-        # Alternate Fall Pose and Fire models on alternate frames to achieve 5+ FPS inference
-        eval_fall = eval_fall_cfg and ((frame_idx % 2 == 1) or pending_fall)
-        eval_fire = eval_fire_cfg and ((frame_idx % 2 == 0) or pending_fire)
+        # Alternate Fire (even AI cycles: 0, 2, ...) and Fall Pose (odd AI cycles: 1, 3, ...)
+        # deterministically across AI cycles; also run Pose when zone is active & YOLO found 0 people.
+        eval_fire = eval_fire_cfg and ((ai_cycle % 2 == 0) or pending_fire)
+        eval_fall = eval_fall_cfg and ((ai_cycle % 2 == 1) or pending_fall or (eval_zone and len(persons) == 0))
     else:
         eval_fall = eval_fall_cfg
         eval_fire = eval_fire_cfg
 
-    # 1. Restricted Zone Intrusion (Polygon Geofencing)
-    zone_events: list[ThreatEvent] = []
-    if eval_zone:
-        zone_events, _ = update_person_trajectories_and_zones(
-            persons, ts_sec, tracker_state, w_img, h_img,
-            source_tag=source_tag, frame_idx=frame_idx
-        )
-        threat_events.extend(zone_events)
-
-    # 2. Person Fall Detection (YOLOv8-pose)
+    # 1. Person Fall Detection (YOLOv8-pose) — runs before Zone so human skeletons also guard against YOLO misses
     fall_events: list[ThreatEvent] = []
+    skeletons: list[dict] = []
     if eval_fall:
         fall_events, skeletons = detect_falls_with_pose(
             frame_bgr, ts_sec, tracker_state, source_tag=source_tag, frame_idx=frame_idx
         )
         threat_events.extend(fall_events)
         tracker_state["latest_skeletons"] = skeletons
+
+    # Augment person detections on CAM02..05 with confirmed YOLOv8-Pose humans if missed by base COCO YOLO
+    zone_persons = list(persons)
+    if skeletons:
+        for sk in skeletons:
+            if sk.get("conf", 0.0) >= 0.42 and sk.get("valid_kpts", 0) >= 5:
+                sb = sk["bbox"]
+                if not any(_calc_bbox_iou(p.bbox, sb) >= 0.35 for p in zone_persons):
+                    zone_persons.append(Detection(label="person", confidence=float(sk["conf"]), bbox=sb))
+
+    # 2. Restricted Zone Intrusion (Polygon Geofencing)
+    zone_events: list[ThreatEvent] = []
+    if eval_zone:
+        zone_events, _ = update_person_trajectories_and_zones(
+            zone_persons, ts_sec, tracker_state, w_img, h_img,
+            source_tag=source_tag, frame_idx=frame_idx
+        )
+        threat_events.extend(zone_events)
 
     # 3. Active Fire Hazard Detection (YOLOv8 Fire Classifier)
     fire_events: list[ThreatEvent] = []
@@ -1262,9 +1489,9 @@ def analyze_frame_threats(
         )
         threat_events.extend(fire_events)
 
-    # Separate intruded/fallen persons from normal pedestrians
+    # Separate intruded/fallen persons from normal pedestrians (visual HUD only on CAM02..05)
     intruded_bboxes = {ev.bbox for ev in zone_events + fall_events}
-    for p in persons:
+    for p in zone_persons:
         if p.bbox not in intruded_bboxes:
             normal_objects.append(p)
 
@@ -1360,15 +1587,19 @@ def draw_security_hud(
                     pt2 = (int(positions[i][0]), int(positions[i][1]))
                     cv2.line(canvas, pt1, pt2, (0, 255, 200), 1, cv2.LINE_AA)
 
-    # 3. Draw Normal Objects (Green / Cyan - Non Threatening)
+    # 3. Draw Detected People & Normal Objects (Crisp 2px boxes with confidence pills)
     for det in detections:
         x1, y1, x2, y2 = [int(v) for v in det.bbox]
-        color = (255, 180, 0) if det.label == "person" else (220, 220, 0)
-        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 1, cv2.LINE_AA)
-        lbl = f"{det.label} {det.confidence:.0%}"
+        is_person = (det.label.lower() == "person")
+        color = (255, 160, 0) if (is_person and is_cam1) else ((40, 200, 60) if is_person else (220, 220, 0))
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2 if is_person else 1, cv2.LINE_AA)
+        lbl = f"Person {det.confidence:.0%}" if is_person else f"{det.label} {det.confidence:.0%}"
+        (tw, th), _ = cv2.getTextSize(lbl, cv2.FONT_HERSHEY_SIMPLEX, 0.45, 1)
+        tag_y1 = max(y1 - th - 8, 0)
+        cv2.rectangle(canvas, (x1, tag_y1), (x1 + tw + 8, tag_y1 + th + 6), color, -1)
         cv2.putText(
-            canvas, lbl, (x1, max(y1 - 6, 12)),
-            cv2.FONT_HERSHEY_SIMPLEX, 0.42, color, 1, cv2.LINE_AA
+            canvas, lbl, (x1 + 4, tag_y1 + th + 2),
+            cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255) if is_person else (0, 0, 0), 1, cv2.LINE_AA
         )
 
     # 4. Draw Active Threat Events (Distinct Colors per Threat Category)

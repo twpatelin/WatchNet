@@ -50,3 +50,16 @@
 - **2026-10-29 (Phase 4: Development and Implementation):** Refined Channel 1 periodic 90-degree orientation probe recovery alongside ingress 0-270 deg frame rotation and updated HUD bounding annotations.
 - **2026-10-30 (Phase 4: Development and Implementation):** Completed end-of-October camera stream rotation, inference optimization, live AI telemetry, and core threat verification milestone commit.
 - **2026-10-31 (Phase 4: Development and Implementation):** Closed Phase 4 implementation and mapped November's Phase 5 Integration, Testing, and Refinement plan (TC-01-TC-09 and live 5-camera trials).
+- **2026-11-02 (Phase 5: Integration, Testing and Refinement):** Started end-to-end integration tests across all 5 channels comparing live Threat Detection Engine outputs against React WebSocket updates.
+- **2026-11-04 (Phase 5: Integration, Testing and Refinement):** Tested TC-05 and TC-06 skeletal fall detection scenari on Channel 2 and Channel 5, checking standing bends and seated laptop close-ups.
+- **2026-11-06 (Phase 5: Integration, Testing and Refinement):** Verified TC-08 indoor luminous fire detection against orange t-shirts, warm walls, and real open flames standing beside people.
+- **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Prepared full five-camera live indoor test bench (CAM-01 through CAM-04 Android smartphones on Wi-Fi + CAM-05 built-in laptop webcam).
+- **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Ran sustained live multi-camera trials across entrance Channel 1 and hallway Channel 2, observing person tracking, zone crossing, and fall checks.
+- **2026-11-12 (Phase 5: Integration, Testing and Refinement):** Conducted live fire & multi-threat trials on Channel 2 and tested Channels 3, 4, and 5 concurrently to confirm system stability without crashes.
+- **2026-11-14 (Phase 5: Integration, Testing and Refinement):** Analyzed confidence distributions across all 146 li detections (70.4% combined mean: Person 68.7%, Fire 74.7%, Zone 67.6%, Fall 73.5%).
+- **2026-11-17 (Phase 5: Integration, Testing and Refinement):** Refined repository packaging notes (HOW_TO_RUN_ON_ANOTHER_LAPTOP.md and conducted full clean-boot launch test from .bat script.
+- **2026-11-19 (Phase 5: Integration, Testing and Refinement):** Reviewed guide feedback from Nov 18 review and added final telemetry summary polish (summary_text) and diagnostic clarity tweaks.
+- **2026-11-21 (Phase 5: Integration, Testing and Refinement):** Reviewed codebase cleanliness across vision, backend, DB, and frontend modules, locking final code state prior to documentation phase.
+- **2026-11-23 (Phase 5: Integration, Testing and Refinement):** Created crisp grayscale architectural, decoupled pipeline, multi-camera scheduler, ER, DFD (Level 0/1), and UML diagrams tailored to final code.
+- **2026-11-26 (Phase 5: Integration, Testing and Refinement):** Ran final pre-closure verification run on frozen codebase and tagged distributable project archive safely before report week.
+- **2026-11-30 (Phase 5: Integration, Testing and Refinement):** Closed software development Phase 5 completely, finalized report outline across all 6 chapters + references, and allocated Dec 1-7 documentation tasks.
