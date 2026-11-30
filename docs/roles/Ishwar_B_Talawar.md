@@ -49,3 +49,15 @@
 - **2026-10-29 (Phase 4: Development and Implementation):** Hardened evidence path security and camera start/stop race locks preventing duplicate worker threads per channel slot.
 - **2026-10-30 (Phase 4: Development and Implementation):** Verified API startup, Vite proxy, and one-click .bat/.ps1 launch flow cleanly on a fresh Windows test run.
 - **2026-10-31 (Phase 4: Development and Implementation):** Reviewed all REST, MJPEG, and WebSocket handlers for edge-case exception logging before November system-wide testing.
+- **2026-11-02 (Phase 5: Integration, Testing and Refinement):** Verified FastAPI startup lifespan cleanup and tested concurrent live MJPEG + REST requests under SQLite WAL mode.
+- **2026-11-05 (Phase 5: Integration, Testing and Refinement):** Verified backend /api/live/ cameras/{cam}/zone rejection when submitting twisted self-intersecting bow-tie polygons (HTTP 422).
+- **2026-11-09 (Phase 5: Integration, Testing and Refinement):** Verified 30-worker LAN discovery scan detects all four active phones automatically and saves their stream links into cameras table.
+- **2026-11-11 (Phase 5: Integration, Testing and Refinement):** Monitored FastAPI Uvicorn server logs during extended multi-phone trials to catch any socket leaks or MJPEG disconnect exceptions.
+- **2026-11-13 (Phase 5: Integration, Testing and Refinement):** Verified verify_live_api.py covering auth tokens, camera configuration updates, rotation zone save, and incident acknowledge responses.
+- **2026-11-16 (Phase 5: Integration, Testing and Refinement):** Verified Fast2SMS dry-run log consistency across 5 audited critical records (#259, 260, 263, 264, 271) and tested .env SMS flag toggles.
+- **2026-11-17 (Phase 5: Integration, Testing and Refinement):** Verified clean fresh virtual environment setup steps (requirements.txt) so WatchNet boots cleanly on a second test laptop.
+- **2026-11-19 (Phase 5: Integration, Testing and Refinement):** Cleaned unused legacy debug routes and double-checked requirements.txt and .env.example consistency.
+- **2026-11-21 (Phase 5: Integration, Testing and Refinement):** Consolidated REST/ WebSocket endpoint documentation table (Table 4.2) matching every active FastAPI route verbatim.
+- **2026-11-24 (Phase 5: Integration, Testing and Refinement):** Conducted final backend sanity check on clean Windows startup script and confirmed zero lingering temporary files.
+- **2026-11-26 (Phase 5: Integration, Testing and Refinement):** Verified clean repo packaging excludes bloated cache/log noise while preserving runnable scripts and weights.
+- **2026-11-30 (Phase 5: Integration, Testing and Refinement):** Compiled final backend configuration tables and stream acquisition notes ready to assemble Chapter 4.

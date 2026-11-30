@@ -18,7 +18,7 @@ _DATA_DIR = _PROJECT_ROOT / "data"
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix="WATCHNET_",
-        env_file=str(_PROJECT_ROOT / ".env"),
+        env_file=(str(_PROJECT_ROOT / ".env"), str(_BACKEND_ROOT / ".env")),
         extra="ignore",
     )
 
@@ -45,7 +45,7 @@ class Settings(BaseSettings):
     firearm_model: str = str(_BACKEND_ROOT / "models" / "firearm_yolov8n.pt")
     knife_model: str = str(_BACKEND_ROOT / "models" / "knife_yolov8n.pt")
     fight_model: str = str(_BACKEND_ROOT / "models" / "fight_yolov8n.pt")
-    yolo_conf: float = 0.35             # minimum confidence for an object detection
+    yolo_conf: float = 0.30             # balanced threshold for distant, dim, and seated people
 
     # Monitored YOLO labels mapping
     threat_labels: dict[str, str] = {
@@ -75,9 +75,9 @@ class Settings(BaseSettings):
 
     # Threat model configurations — Core Supported Categories
     fire_detection_enabled: bool = True
-    fire_conf_min: float = 0.65
-    fire_temporal_window_sec: float = 2.0
-    fire_min_hits: int = 3
+    fire_conf_min: float = 0.45
+    fire_temporal_window_sec: float = 3.0
+    fire_min_hits: int = 2
 
     # Smoke detection completely removed from operational pipeline
     smoke_detection_enabled: bool = False
@@ -86,7 +86,7 @@ class Settings(BaseSettings):
     fall_torso_angle_min_deg: float = 58.0   # torso orientation >= 58 degrees from vertical
     fall_aspect_ratio_min: float = 1.30      # width / height ratio for prone person
     fall_min_conf: float = 0.50
-    fall_temporal_window_sec: float = 3.0
+    fall_temporal_window_sec: float = 4.0
     fall_min_hits: int = 2
 
     # Unsupported categories explicitly disabled for demo stability
@@ -122,6 +122,23 @@ class Settings(BaseSettings):
     video_fps: float = 12.0               # Recording framerate
     video_format: str = "mp4"             # "mp4" or "webm"
     video_max_storage_mb: int = 2048      # 2 GB total video evidence budget
+
+    # ---- Critical-Only SMS Alert Gateway (Backend Only) ----
+    sms_enabled: bool = False
+    sms_provider: str = "fast2sms"        # "fast2sms" (recommended for India) | "twilio"
+    sms_timeout_sec: float = 8.0
+    sms_episode_reset_sec: float = 15.0   # Clear monitoring seconds needed before auto-resetting active critical state
+
+    # Fast2SMS (India) configuration via environment variables (WATCHNET_FAST2SMS_*)
+    fast2sms_api_key: str = ""
+    fast2sms_route: str = "q"             # "q" (Quick SMS) | "dlt" (DLT Registered Template)
+    fast2sms_sender_id: str = ""
+    fast2sms_template_id: str = ""
+
+    # Twilio (India +91 & International) configuration via environment variables (WATCHNET_TWILIO_*)
+    twilio_account_sid: str = ""
+    twilio_auth_token: str = ""
+    twilio_from_number: str = ""
 
     # ---- Seed demo users on first startup ----
     seed_demo_users: bool = True

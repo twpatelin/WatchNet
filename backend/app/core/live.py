@@ -34,7 +34,12 @@ from typing import Optional
 import cv2
 import numpy as np
 
-from .detector import detect_frame, save_evidence_frame, save_thumbnail, Detection
+from .detector import detect_frame, detect_persons_smart, save_evidence_frame, save_thumbnail, Detection
+from .sms_service import (
+    observe_camera_threats,
+    reset_camera_sms_state,
+    trigger_sms_for_incident_async,
+)
 from .threat_engine import analyze_frame_threats, draw_security_hud, ThreatEvent
 from .video_recorder import get_video_recorder
 from ..config import get_settings
@@ -197,12 +202,17 @@ def _process_frame_ai(
     is_cam1 = (status.cam_id == "CAM01" or "CAM-01" in status.name or "CAM01" in status.name)
     has_zone = bool(status.restricted_polygon and len(status.restricted_polygon) >= 3)
 
-    # 1. Run raw YOLO detection (optimized with imgsz=480 and class filtering)
-    # Camera 1: Person presence only.
-    # Cameras 2-5: Detect persons for spatial zone tracking, visual HUD pedestrian overlay,
-    # and upper-torso clothing rejection for fire hazard detection.
+    # 1. Run person-aware YOLO detection (with dim-light normalization & false-positive filtering)
+    # Camera 1: Dedicated 640p person detection with optional unrotated sideways fallback.
+    # Cameras 2-5: Fast 480p filtered detection for zone intrusion & visual HUD person boxes.
     t_det_0 = time.monotonic()
-    raw_detections = detect_frame(frame_bgr, conf=s.yolo_conf, imgsz=480, classes=[0])
+    raw_detections = detect_persons_smart(
+        frame_bgr,
+        conf=s.yolo_conf,
+        imgsz=640 if is_cam1 else 480,
+        try_sideways_fallback=(is_cam1 and status.rotation == 0 and (frame_idx % 3 == 0)),
+        tracker_state=status.tracker_state,
+    )
     det_latency_ms = (time.monotonic() - t_det_0) * 1000.0
 
     # 2. Run WatchNet Threat Engine with camera-specific roles:
@@ -227,14 +237,33 @@ def _process_frame_ai(
 
     # 3. Build live AI Telemetry State for real-time frontend monitoring & diagnostics
     tracks = status.tracker_state.get("tracks", []) if not is_cam1 else status.tracker_state.get("person_tracks", [])
-    active_persons = len(raw_detections)
+    active_persons = max(
+        sum(1 for d in raw_detections if d.label.lower() == "person"),
+        sum(1 for d in normal_objects if d.label.lower() == "person")
+        + sum(1 for e in threat_events if e.threat_type in ("person_detected", "zone_intrusion", "fall_detected")),
+    )
     zone_state = "No Zone Configured"
     if has_zone:
         any_in = any(t.get("in_zone", False) for t in tracks)
-        zone_state = "INTRUSION CONFIRMED" if any_in else "Perimeter Clear"
+        zone_state = "INTRUSION CONFIRMED" if any_in else "Area Clear"
 
-    pose_state = "Fall Detected" if any(e.threat_type == "fall_detected" for e in threat_events) else "Upright / Normal"
+    pose_state = "Fall Detected" if any(e.threat_type == "fall_detected" for e in threat_events) else "Normal"
     fire_state = "Fire Detected" if any(e.threat_type == "fire" for e in threat_events) else "Clear"
+
+    if any(e.threat_type == "fire" for e in threat_events):
+        summary_text = "CRITICAL: Fire Detected!"
+    elif any(e.threat_type == "fall_detected" for e in threat_events):
+        summary_text = "CRITICAL: Person Fall Detected!"
+    elif has_zone and zone_state == "INTRUSION CONFIRMED":
+        summary_text = "WARNING: Restricted Area Entry"
+    elif is_cam1:
+        summary_text = f"{active_persons} Person(s) Visible" if active_persons > 0 else "No Person Detected"
+    else:
+        summary_text = (
+            f"{active_persons} Person(s) Visible · Area Clear"
+            if active_persons > 0
+            else ("Area Clear · Monitoring Fire & Fall" if not has_zone else "All Clear · Monitoring Active")
+        )
 
     status.telemetry = {
         "frame_idx": frame_idx,
@@ -248,7 +277,7 @@ def _process_frame_ai(
         "threat_count": len(threat_events),
         "active_threat": threat_events[0].threat_type if threat_events else None,
         "det_latency_ms": round(det_latency_ms, 1),
-        "summary": f"{active_persons} Person(s) Active · {zone_state}" if not is_cam1 else f"{active_persons} Person(s) Monitored",
+        "summary": summary_text,
     }
 
     # 4. Render Annotated Security HUD Frame (only draw zone if camera has an explicitly configured polygon)
@@ -342,6 +371,16 @@ def _process_frame_ai(
             camera_name=status.name,
         )
 
+        # Dispatch Critical-Only SMS Alert (strictly non-blocking; ignores NORMAL/WARNING)
+        trigger_sms_for_incident_async(
+            incident_id=incident_id,
+            camera_name=status.name,
+            threat_type=ev.threat_type,
+            severity=ev.severity,
+            confidence=ev.confidence,
+            details=ev.details,
+        )
+
         log.info(
             "[DIAGNOSTIC] [%s #%d] Model: %s | Class: %s | Conf: %.1f%% | BBox: %s | Decision: ACCEPTED | Saved to DB: YES (Incident #%d, Frame: %s, Raw: %s, Video: %s)",
             status.name, frame_idx, ev.extra.get("model", ev.threat_type), ev.threat_type, ev.confidence * 100, ev.bbox, incident_id, ev_rel, raw_rel, video_rel
@@ -369,6 +408,9 @@ def _process_frame_ai(
             "ALERT [%s] %s (sev=%s conf=%.0f%%) id=%d video=%s",
             status.name, ev.label, ev.severity, ev.confidence * 100, incident_id, video_rel
         )
+
+    # Update critical-condition duration/clear state without touching detection logic
+    observe_camera_threats(status.name, threat_events)
 
     # Update diagnostic health telemetry
     status.inference_running = True
@@ -1151,9 +1193,10 @@ def set_camera_zone(cam_id: str, polygon: Optional[list] = None) -> None:
             else:
                 st.restricted_polygon = None
                 st.tracker_state["custom_polygon"] = None
-            # Reset zone alert state on tracks so new area takes effect immediately
-            for trk in st.tracker_state.get("tracks", []):
-                trk["alerted_zone"] = False
+            # Reset zone evaluation state and tracks so the new polygon evaluates cleanly immediately
+            st.tracker_state["zone_eval_count"] = 0
+            st.tracker_state["suppressed_zone_anchors"] = []
+            st.tracker_state["tracks"] = []
 
 
 def stop_camera(cam_id: str) -> dict:
@@ -1164,6 +1207,7 @@ def stop_camera(cam_id: str) -> dict:
         st.running = False
         st.connected = False
     get_video_recorder().finalize_camera(cam_id)
+    reset_camera_sms_state(st.name, reason="monitoring_stopped")
     _broadcast(cam_id, {
         "type": "status",
         "cam_id": cam_id,
