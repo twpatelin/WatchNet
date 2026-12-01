@@ -61,3 +61,4 @@
 - **2026-11-24 (Phase 5: Integration, Testing and Refinement):** Conducted final backend sanity check on clean Windows startup script and confirmed zero lingering temporary files.
 - **2026-11-26 (Phase 5: Integration, Testing and Refinement):** Verified clean repo packaging excludes bloated cache/log noise while preserving runnable scripts and weights.
 - **2026-11-30 (Phase 5: Integration, Testing and Refinement):** Compiled final backend configuration tables and stream acquisition notes ready to assemble Chapter 4.
+- **2026-12-01 (Phase 6: Project Report Preparation and Finalization):** Drafted Chapter 3 Hardware & Software Requirement specifications (Tables 3.2-3.3) and began writing Chapter 4 sections 4.1-4.2 on setup and stream acquisition.
