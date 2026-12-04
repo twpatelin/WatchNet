@@ -64,3 +64,4 @@
 - **2026-12-01 (Phase 6: Project Report Preparation and Finalization):** Built base BEC report layout template enforcing A4 margins (1.25 in left, 1.00 in right), double black preliminary borders, and maroon header/ footer rules.
 - **2026-12-02 (Phase 6: Project Report Preparation and Finalization):** Wrote Chapter 4.3.6-4.3.7 on the React 19 UI portal and offline uploaded video mode, and placed all real detection and portal interface snapshots (Figs. 4.1-5.11).
 - **2026-12-03 (Phase 6: Project Report Preparation and Finalization):** Compiled first full report buil in .docx and .pdf formats and inspected preliminary Certificate, Declaration, Acknowledgement, TOC, LOF, and LOT pages.
+- **2026-12-04 (Phase 6: Project Report Preparation and Finalization):** Adjusted CSS/Word spacing (Times New Roman 12pt, 1.5 line spacing, figure margins) and fixed bottom-orphan table caption pagination glitches (Tables 3.4 and 4.5).
