@@ -67,3 +67,4 @@
 - **2026-12-02 (Phase 6: Project Report Preparation and Finalization):** Wrote Chapter 3 (Proposed System Architecture, Thread Scheduling, Methodology, Equations 3.1-3.5, and Algorithms 3.1-3.3) and refined architecture diagrams for legibility.
 - **2026-12-03 (Phase 6: Project Report Preparation and Finalization):** Drafted Chapter 6 (Conclusion, Limitations, Future Scope), Abstract + Keywords, and aligned all 13 IEEE References ([1]-[13]) strictly in order of first appearance.
 - **2026-12-04 (Phase 6: Project Report Preparation and Finalization):** Presented complete draft WatchNet project report to Prof. B. S. Malapur for coordinator-format review covering chapter sequence, diagram size, and body page length.
+- **2026-12-05 (Phase 6: Project Report Preparation and Finalization):** Performed full page-by-page proofread across all chapters, caught minor wording discrepancy in Chapter 6 limitations list (four boundaries), and verified technical accuracy.
