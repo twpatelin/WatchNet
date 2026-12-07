@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>WatchNet — Project Progress Report</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 12mm 14mm 12mm 14mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    body {
+      font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+      margin: 0;
+      padding: 20px;
+      color: #111;
+      background: #fafafa;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+    .page-container {
+      width: 270mm;
+      min-height: 190mm;
+      margin: 0 auto 30px auto;
+      background: #fff;
+      padding: 14mm 16mm;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+      page-break-after: always;
+      position: relative;
+    }
+    @media print {
+      body {
+        background: transparent;
+        padding: 0;
+      }
+      .page-container {
+        width: 100%;
+        min-height: 100%;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+    .print-bar {
+      max-width: 270mm;
+      margin: 0 auto 15px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #1e293b;
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 8px;
+    }
+    .print-btn {
+      background: #2563eb;
+      color: #fff;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 12px;
+    }
+    .print-btn:hover {
+      background: #1d4ed8;
+    }
+
+    h1.report-title {
+      font-size: 18px;
+      font-weight: 800;
+      text-align: center;
+      margin: 0 0 10px 0;
+      letter-spacing: 0.5px;
+      color: #000;
+      text-transform: uppercase;
+    }
+    .project-header {
+      margin-bottom: 12px;
+    }
+    .project-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #000;
+      margin: 0 0 4px 0;
+    }
+    .project-overview {
+      font-size: 11px;
+      color: #333;
+      margin: 0;
+    }
+
+    table.report-table {
+      width: 100%;
+      border-collapse: collapse;
+      table-layout: fixed;
+      border: 1px solid #222;
+    }
+    table.report-table th, table.report-table td {
+      border: 1px solid #444;
+      padding: 6.5px 8px;
+      vertical-align: top;
+      text-align: left;
+    }
+    table.report-table th {
+      background-color: #f1f4f8;
+      font-size: 11px;
+      font-weight: 700;
+      color: #000;
+      border-bottom: 1.5px solid #222;
+    }
+    table.report-table td.col-week {
+      width: 75px;
+      font-weight: 700;
+      font-size: 10.5px;
+      color: #000;
+      white-space: nowrap;
+    }
+    table.report-table td.col-work {
+      font-size: 10px;
+      color: #111;
+      line-height: 1.35;
+      text-align: justify;
+    }
+    table.report-table td.col-sugg {
+      width: 230px;
+      font-size: 10px;
+      color: #111;
+      line-height: 1.35;
+    }
+    table.report-table td.col-sign {
+      width: 75px;
+      text-align: center;
+    }
+
+    .report-note {
+      font-size: 9.5px;
+      font-style: italic;
+      color: #555;
+      margin-top: 14px;
+      line-height: 1.4;
+    }
+    .page-footer {
+      position: absolute;
+      bottom: 8mm;
+      right: 14mm;
+      font-size: 10px;
+      color: #666;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="print-bar no-print">
+    <div>
+      <strong>WatchNet: Intelligent Video Surveillance and Threat Detection System</strong> — Project Progress Report
+    </div>
+    <div>
+      <button class="print-btn" onclick="window.print()">🖨️ Print / Save as PDF (Landscape)</button>
+    </div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <!-- PAGE 1: WEEKS 1 TO 8 -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <div class="page-container">
+    <h1 class="report-title">PROJECT PROGRESS REPORT</h1>
+
+    <div class="project-header">
+      <div class="project-title">Project Title: WatchNet – Intelligent Video Surveillance and Threat Detection System</div>
+      <div class="project-overview">Project overview: AI-assisted live video surveillance with person, fire, fall and restricted-zone intrusion detection.</div>
+    </div>
+
+    <table class="report-table">
+      <thead>
+        <tr>
+          <th style="width: 75px;">Week</th>
+          <th>Work Done</th>
+          <th style="width: 230px;">Suggestions</th>
+          <th style="width: 75px;">Sign</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="col-week">Week 1</td>
+          <td class="col-work">
+            Discussed possible final-year project ideas and explored the use of artificial intelligence in video surveillance. Identified the need for automated monitoring and selected the surveillance and threat-detection domain. Finalized the project title as <strong>WatchNet: Intelligent Video Surveillance and Threat Detection System</strong>.
+          </td>
+          <td class="col-sugg">Clearly define the problem statement, project scope and expected outcomes.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 2</td>
+          <td class="col-work">
+            Studied existing CCTV surveillance and AI-based monitoring approaches. Reviewed the limitations of continuous manual monitoring (operator fatigue, delayed intervention) and explored computer-vision methods for identifying security-related events including presence, hazards and intrusions.
+          </td>
+          <td class="col-sugg">Compare existing approaches and identify the specific features to be included in WatchNet.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 3</td>
+          <td class="col-work">
+            Collected the initial system requirements. Identified user roles (Administrator, Operator, Viewer) and listed major system capabilities: camera configuration, live monitoring, multi-threat detection, incident logging, visual evidence viewing and real-time security alerts.
+          </td>
+          <td class="col-sugg">Prioritize essential features and document functional and non-functional requirements.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 4</td>
+          <td class="col-work">
+            Designed the high-level system architecture and workflow. Specified the React frontend, FastAPI backend, OpenCV camera stream processing layer, YOLOv8 computer-vision inference engine, SQLite persistence layer and WebSocket real-time communication between modules.
+          </td>
+          <td class="col-sugg">Maintain clear interfaces between the frontend, backend, camera-processing and detection modules.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 5</td>
+          <td class="col-work">
+            Planned the database structure and incident schema required by the system. Defined relational tables for cameras, uploaded videos, security incidents, users and audit logs. Formulated storage specifications for camera details, category, timestamp, confidence, bounding boxes and dual visual evidence (annotated/raw frames and clips).
+          </td>
+          <td class="col-sugg">Maintain data consistency, preserve evidence files and avoid duplicate incident records.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 6</td>
+          <td class="col-work">
+            Started frontend development using React and Vite. Developed the initial application layout, navigation and dashboard screens, including the live multi-camera monitoring grid, interactive SVG restricted-zone polygon canvas, and incident review table.
+          </td>
+          <td class="col-sugg">Improve UI consistency, responsiveness and clear presentation of camera and incident status.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 7</td>
+          <td class="col-work">
+            Set up the Python backend using FastAPI and Uvicorn. Organized backend modules into API routers and core threat-processing pipelines. Implemented API endpoints for authentication, camera management, video processing and SQLite database connectivity.
+          </td>
+          <td class="col-sugg">Test API responses, handle errors clearly and verify database connectivity.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 8</td>
+          <td class="col-work">
+            Implemented secure authentication and application access flow. Configured JWT token generation, bcrypt password hashing, and role-based permissions (admin, operator, viewer). Connected frontend screens with backend endpoints and reviewed handling of user sessions and application configuration.
+          </td>
+          <td class="col-sugg">Strengthen authentication, input validation and safe handling of configuration data.</td>
+          <td class="col-sign"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="page-footer">Page 1 of 2</div>
+  </div>
+
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <!-- PAGE 2: WEEKS 9 TO 14 -->
+  <!-- ═══════════════════════════════════════════════════════════════════════════ -->
+  <div class="page-container">
+    <h1 class="report-title">PROJECT PROGRESS REPORT</h1>
+
+    <div class="project-header">
+      <div class="project-title">Project Title: WatchNet – Intelligent Video Surveillance and Threat Detection System</div>
+      <div class="project-overview">Continuation: Weekly development, integration, testing and demonstration preparation.</div>
+    </div>
+
+    <table class="report-table">
+      <thead>
+        <tr>
+          <th style="width: 75px;">Week</th>
+          <th>Work Done</th>
+          <th style="width: 230px;">Suggestions</th>
+          <th style="width: 75px;">Sign</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="col-week">Week 9</td>
+          <td class="col-work">
+            Integrated live camera sources. Worked on connecting Android phones running IP Webcam / WebCap via dynamic MJPEG/RTSP stream URLs and accessing the laptop webcam via DirectShow hardware index and browser HTML5 push. Added dynamic camera configuration and multi-channel live-monitoring functionality.
+          </td>
+          <td class="col-sugg">Support dynamically changing phone IP addresses, test each stream independently and show accurate connection status.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 10</td>
+          <td class="col-work">
+            Integrated YOLOv8 object detection for person detection and fine-tuned fire detection model trained on the D-Fire dataset. Established strict camera-specific detector assignments: CAM-01 dedicated to Person Detection Only, and CAM-02 through CAM-05 dedicated to Core Threats (Fire, Fall, Zone Intrusion). Completely removed smoke detection to eliminate false smoke alerts.
+          </td>
+          <td class="col-sugg">Verify model class mappings, confidence values and evidence frames. Test both positive and negative examples.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 11</td>
+          <td class="col-work">
+            Implemented fall-detection functionality using YOLOv8-Pose keypoints (17 skeletal markers) and biomechanical posture analysis. Evaluated torso angle (&gt;=58&deg;), bounding box aspect ratio (&gt;=1.10) and collapsed hip floor proximity to distinguish genuine medical/fall emergencies from normal activities such as walking, sitting on chairs, and bending over.
+          </td>
+          <td class="col-sugg">Validate fall logic using video sequences and reduce false alerts without introducing excessive detection delay.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 12</td>
+          <td class="col-work">
+            Implemented and refined restricted-zone geofencing using camera-specific arbitrary polygon regions. Configured interactive SVG vertex drawing, coordinate normalization, point-in-polygon containment testing (cv2.pointPolygonTest), ground-contact feet tracking (pt_feet = cx, y2), and outside-to-inside state transitions to suppress false alarms on startup presence.
+          </td>
+          <td class="col-sugg">Verify polygon coordinates after resizing or camera rotation. Generate alerts only for confirmed entry into a saved zone.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 13</td>
+          <td class="col-work">
+            Integrated dual visual evidence recording: automated capture of high-resolution annotated JPEG frames (with bounding boxes) and synchronized MP4 video evidence clips for every confirmed incident. Connected WebSocket real-time incident broadcast, audio security chimes, and verified D-Fire fire model accuracy and Le2i fall detection benchmarks.
+          </td>
+          <td class="col-sugg">Test the complete event workflow and use held-out dataset examples to measure false positives, missed detections and detection delay.</td>
+          <td class="col-sign"></td>
+        </tr>
+        <tr>
+          <td class="col-week">Week 14</td>
+          <td class="col-work">
+            Performed comprehensive system testing and optimization of live camera feeds and threat detection. Resolved sideways phone stream orientation via backend ingress frame rotation (cv2.rotate 0&deg;/90&deg;/180&deg;/270&deg;) with 1-click Quick Rotate and SQLite persistence. Optimized CPU inference from 1.1 FPS to 4.5&ndash;5.5+ FPS via interleaved scheduling and PyTorch thread tuning. Added real-time AI live telemetry badge, completed 100% passing regression test suites, and finalized project documentation.
+          </td>
+          <td class="col-sugg">Complete regression testing, report measured results honestly and verify all available features before final submission.</td>
+          <td class="col-sign"></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="report-note">
+      <strong>Note:</strong> This report follows the 14-week structure and table format of the reference progress report. Entries are written from the authentic WatchNet project technical implementation and verification history; update any week-specific activity or dates to match the team's college submission schedule and obtain the guide's signature.
+    </div>
+
+    <div class="page-footer">Page 2 of 2</div>
+  </div>
+
+</body>
+</html>
