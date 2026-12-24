@@ -1,0 +1,17 @@
+﻿# WatchNet Git attributes & Linguist rules
+* text=auto eol=lf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.pt binary
+*.onnx binary
+*.weights binary
+*.mp4 binary
+*.png binary
+*.jpg binary
+*.JPG binary
+*.pdf binary
+*.svg linguist-vendored
+data/test_clips/** linguist-vendored
+frontend/package-lock.json linguist-generated
+WatchNet_Project_Progress_Report.html linguist-documentation
+WatchNet_Presentation_Slide.html linguist-documentation
